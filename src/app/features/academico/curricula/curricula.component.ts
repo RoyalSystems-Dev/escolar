@@ -1,4 +1,5 @@
 import { Component, inject, OnInit, signal, computed } from '@angular/core';
+import { forkJoin } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -91,11 +92,13 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
         <p class="text-sm text-gray-500 mt-0.5">Estructura académica: áreas · cursos · competencias · mallas@if (anioActivo()) { — A.E. {{ anioActivo() }} }</p>
       </div>
       <div class="flex items-center gap-2 mt-1">
-        <button class="btn btn-secondary text-sm gap-1.5">
+        <button type="button" class="btn btn-secondary text-sm gap-1.5"
+                [disabled]="copiandoAnioAnterior()"
+                (click)="copiarDesdeAnioAnterior()">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
           </svg>
-          Copiar de año anterior
+          {{ copiandoAnioAnterior() ? 'Copiando…' : 'Copiar de año anterior' }}
         </button>
         <button class="btn btn-primary text-sm gap-1.5" (click)="abrirModalCurr()">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -198,6 +201,7 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
               <tr>
                 <th>Año</th>
                 <th>Nivel</th>
+                <th>Sección</th>
                 <th>Versión</th>
                 <th>Escala de calificación</th>
                 <th>Periodos</th>
@@ -219,6 +223,7 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
                       'badge-purple': c.nivel === 'Secundaria'
                     }">{{ c.nivel }}</span>
                   </td>
+                  <td class="text-sm text-gray-700">{{ etiquetaSeccion(c.seccion) }}</td>
                   <td><span class="font-mono text-xs bg-gray-100 px-2 py-0.5 rounded">v{{ c.version }}</span></td>
                   <td>
                     <div class="flex items-center gap-2">
@@ -258,7 +263,7 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
                           </svg>
                         </button>
                       }
-                      <button class="btn btn-ghost btn-icon text-blue-500" title="Copiar" (click)="copiarCurricula(c.id)">
+                      <button class="btn btn-ghost btn-icon text-blue-500" title="Crear para otra sección" (click)="copiarCurricula(c)">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
                         </svg>
@@ -275,7 +280,7 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
                 </tr>
                 @if (expandido) {
                   <tr class="bg-indigo-50/40">
-                    <td colspan="8" class="px-6 py-4">
+                    <td colspan="9" class="px-6 py-4">
                       @if (!detalle) {
                         <div class="text-sm text-gray-400 animate-pulse">Cargando detalle…</div>
                       } @else {
@@ -316,7 +321,7 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
               }
               @empty {
                 <tr>
-                  <td colspan="8" class="text-center py-16 text-gray-400">
+                  <td colspan="9" class="text-center py-16 text-gray-400">
                     <svg class="w-12 h-12 mx-auto mb-3 text-gray-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                     </svg>
@@ -373,7 +378,7 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
               <label class="form-label">Currícula</label>
               <select class="form-input w-full" [ngModel]="curriculaSelId()" (ngModelChange)="seleccionarCurricula(+$event)">
                 @for (c of curriculasDelNivel(); track c.id) {
-                  <option [ngValue]="c.id">{{ c.anio }} · v{{ c.version }} ({{ c.estado }})</option>
+                  <option [ngValue]="c.id">{{ etiquetaCurricula(c) }}</option>
                 }
               </select>
             </div>
@@ -583,7 +588,8 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
                     <h2 class="font-bold text-gray-900 text-lg">{{ cursoNombre }}</h2>
                     <p class="text-sm text-gray-500">{{ nivelComp() }} · Competencias según MINEDU 2016</p>
                   </div>
-                  <button class="btn btn-primary text-sm gap-1.5">
+                  <button type="button" class="btn btn-primary text-sm gap-1.5"
+                    (click)="abrirModalCompetencia()" [disabled]="!puedeEditar()">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                     </svg>
@@ -673,7 +679,8 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
 
                         <!-- Add capacidad button -->
                         <div class="px-4 py-2 bg-indigo-50 border-t border-indigo-100">
-                          <button class="text-xs text-indigo-600 hover:text-indigo-800 font-medium">
+                          <button type="button" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+                            (click)="abrirModalCapacidad(comp.id)" [disabled]="!puedeEditar()">
                             + Agregar capacidad
                           </button>
                         </div>
@@ -731,7 +738,7 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
               <label class="form-label">Currícula</label>
               <select class="form-input w-full" [ngModel]="curriculaSelId()" (ngModelChange)="seleccionarCurricula(+$event)">
                 @for (c of curriculasDelNivel(); track c.id) {
-                  <option [ngValue]="c.id">{{ c.anio }} · v{{ c.version }} ({{ c.estado }})</option>
+                  <option [ngValue]="c.id">{{ etiquetaCurricula(c) }}</option>
                 }
               </select>
             </div>
@@ -1166,6 +1173,53 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
     </div>
   }
 
+  <!-- ── MODAL: Competencia / Capacidad ────────────────────────────── -->
+  @if (compModalOpen()) {
+    <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" (click)="cerrarModalComp()">
+      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg animate-scale-in" (click)="$event.stopPropagation()">
+        <div class="flex items-center justify-between p-5 border-b border-gray-200">
+          <h2 class="text-lg font-bold text-gray-900">
+            {{ compModalTipo() === 'capacidad' ? 'Nueva capacidad' : 'Nueva competencia' }}
+          </h2>
+          <button type="button" class="btn btn-ghost btn-icon" (click)="cerrarModalComp()">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+        <div class="p-5 space-y-4">
+          @if (compModalTipo() === 'competencia') {
+            <p class="text-sm text-gray-500">
+              Curso: <strong class="text-gray-800">{{ getCursoNombre(cursoSelId()!) }}</strong>
+              · {{ nivelComp() }}
+            </p>
+          } @else {
+            @let compPadre = compCapacidadParentNombre();
+            <p class="text-sm text-gray-500">
+              Competencia: <strong class="text-gray-800">{{ compPadre }}</strong>
+            </p>
+          }
+          <div>
+            <label class="form-label">
+              {{ compModalTipo() === 'capacidad' ? 'Nombre de la capacidad' : 'Nombre de la competencia' }}
+            </label>
+            <textarea class="form-input w-full min-h-[88px]" [(ngModel)]="formCompNombre"
+              [placeholder]="compModalTipo() === 'capacidad'
+                ? 'Ej. Resuelve problemas de cantidad'
+                : 'Ej. Resuelve problemas de forma, movimiento y localización'"></textarea>
+          </div>
+        </div>
+        <div class="flex gap-2 p-5 pt-0">
+          <button type="button" class="btn btn-secondary flex-1" (click)="cerrarModalComp()">Cancelar</button>
+          <button type="button" class="btn btn-primary flex-1" (click)="guardarCompModal()"
+            [disabled]="!formCompNombre.trim() || curriculaSvc.saving()">
+            {{ compModalTipo() === 'capacidad' ? 'Crear capacidad' : 'Crear competencia' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
   <!-- ── MODAL: Curso ──────────────────────────────────────────────── -->
   @if (cursoModalOpen()) {
     <div class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" (click)="cerrarModalCurso()">
@@ -1283,6 +1337,18 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
                 </select>
               }
             </div>
+          </div>
+          <div>
+            <label class="form-label">Sección</label>
+            <select class="form-input w-full" [(ngModel)]="formSeccion">
+              <option value="">Todas las secciones</option>
+              @for (s of seccionesCurricula; track s) {
+                <option [value]="s">Sección {{ s }}</option>
+              }
+            </select>
+            <p class="text-xs text-gray-500 mt-1">
+              En la institución activa solo hay una currícula por año y nivel. Otra institución lleva la suya. Dentro de la misma IE, otra currícula vale si la sección es distinta y ninguna cubre todas las secciones.
+            </p>
           </div>
           @if (curricEditId()) {
             <div>
@@ -1418,9 +1484,51 @@ function gradosIncluyen(grado: string, grados: string[]): boolean {
     </div>
   }
 
+  <!-- ── MODAL: Copiar del año anterior ─────────────────────────────── -->
+  @if (copyAnioAnteriorModal()) {
+    @let res = copyAnioAnteriorResumen();
+    <div appOverlayPortal class="fixed inset-0 z-[250]">
+      <div class="absolute inset-0 bg-black/50" (click)="cerrarCopyAnioAnteriorModal()"></div>
+      <div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
+        <div class="bg-white rounded-2xl w-full max-w-md animate-scale-in pointer-events-auto shadow-2xl"
+          role="dialog" aria-modal="true" aria-labelledby="copy-anio-anterior-title"
+          (click)="$event.stopPropagation()">
+          <div class="flex items-center justify-between p-5 border-b border-gray-200">
+            <h2 id="copy-anio-anterior-title" class="text-lg font-bold text-gray-900">Copiar del año anterior</h2>
+            <button type="button" class="btn btn-ghost btn-icon" (click)="cerrarCopyAnioAnteriorModal()">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+              </svg>
+            </button>
+          </div>
+          @if (res) {
+            <div class="p-5 space-y-3 text-sm text-gray-700">
+              <p>
+                Se copiará la estructura del <strong>A.E. {{ res.origen }}</strong> al
+                <strong>A.E. {{ res.destino }}</strong> (año escolar vigente).
+              </p>
+              <p class="rounded-lg bg-indigo-50 border border-indigo-100 px-3 py-2 text-indigo-900">
+                Niveles: <strong>{{ res.niveles }}</strong>
+              </p>
+              <p class="text-xs text-gray-500">Las copias quedarán en estado <strong>borrador</strong>; deberá activarlas después.</p>
+            </div>
+          }
+          <div class="flex gap-2 p-5 pt-0">
+            <button type="button" class="btn btn-secondary flex-1" (click)="cerrarCopyAnioAnteriorModal()">Cancelar</button>
+            <button type="button" class="btn btn-primary flex-1" [disabled]="copiandoAnioAnterior()"
+              (click)="confirmarCopyAnioAnterior()">
+              {{ copiandoAnioAnterior() ? 'Copiando…' : 'Confirmar copia' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
   <!-- ── TOAST ──────────────────────────────────────────────────────── -->
   @if (toast().show) {
-    <div class="fixed bottom-6 right-6 z-[300] flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl animate-slide-in-r text-sm font-medium"
+    <div class="fixed top-20 right-6 left-6 sm:left-auto z-[300] flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl animate-slide-in-r text-sm font-medium border border-white/20 max-w-lg ml-auto"
+      role="status" aria-live="polite"
       [ngClass]="toast().type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -1451,6 +1559,7 @@ export class CurriculaComponent implements OnInit {
 
   // ── Constants ───────────────────────────────────────────────────────
   readonly NIVELES: NivelCurricula[] = ['Inicial', 'Primaria', 'Secundaria'];
+  readonly seccionesCurricula = ['A', 'B', 'C', 'D', 'E', 'F'];
   readonly TABS = [
     { id: 'curriculas',   label: 'Currículas',      badge: null, icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
     { id: 'areas',        label: 'Áreas y Cursos',  badge: null, icon: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10' },
@@ -1509,6 +1618,9 @@ export class CurriculaComponent implements OnInit {
   detalleCache = signal<Record<number, CurriculaDetail>>({});
   areaModalOpen = signal(false);
   cursoModalOpen = signal(false);
+  compModalOpen = signal(false);
+  compModalTipo = signal<'competencia' | 'capacidad'>('competencia');
+  compCapacidadParentId = signal<number | null>(null);
   areaEditId = signal<number | null>(null);
   cursoEditId = signal<number | null>(null);
 
@@ -1554,16 +1666,26 @@ export class CurriculaComponent implements OnInit {
 
   // Toast
   toast = signal<{ show: boolean; msg: string; type: 'success' | 'error' }>({ show: false, msg: '', type: 'success' });
+  readonly copiandoAnioAnterior = signal(false);
+  readonly copyAnioAnteriorModal = signal(false);
+  readonly copyAnioAnteriorResumen = signal<{
+    origen: number;
+    destino: number;
+    niveles: string;
+  } | null>(null);
+  private copyAnioAnteriorFuentes: Curricula[] = [];
 
   // Form
   formAnio: number = 2026;
   formNivel: NivelCurricula = 'Primaria';
+  formSeccion = '';
   formVersion = '1.0';
   formEscala: TipoEscala = 'numerica';
   formPeriodo: TipoPeriodo = 'bimestral';
 
   formAreaNombre = '';
   formAreaOrden = 1;
+  formCompNombre = '';
   formCursoNombre = '';
   formCursoAreaId: number | null = null;
   formCursoHoras = 1;
@@ -1618,6 +1740,11 @@ export class CurriculaComponent implements OnInit {
   totalHorasActuales = computed(() => this.cursosActuales().reduce((s, c) => s + c.horasSemanales, 0));
 
   cursosComp      = computed(() => this.cursosActuales());
+  compCapacidadParentNombre = computed(() => {
+    const id = this.compCapacidadParentId();
+    if (!id) return '—';
+    return this._competencias().find((c) => c.id === id)?.nombre ?? '—';
+  });
   compsFiltradas  = computed(() => {
     const id = this.cursoSelId();
     return id ? this._competencias().filter(c => c.cursoId === id) : [];
@@ -1717,6 +1844,7 @@ export class CurriculaComponent implements OnInit {
     this.modalOpen.set(false);
     this.areaModalOpen.set(false);
     this.cursoModalOpen.set(false);
+    this.compModalOpen.set(false);
     this.mallaAsigModalOpen.set(false);
   }
 
@@ -2107,6 +2235,87 @@ export class CurriculaComponent implements OnInit {
     });
   }
 
+  abrirModalCompetencia(): void {
+    const cursoId = this.cursoSelId();
+    if (!cursoId) {
+      this.showToast('Seleccione un curso antes de agregar una competencia', 'error');
+      return;
+    }
+    if (!this.puedeEditar()) {
+      this.showToast('La currícula vigente no permite edición (estado inactivo)', 'error');
+      return;
+    }
+    this.compModalTipo.set('competencia');
+    this.compCapacidadParentId.set(null);
+    this.formCompNombre = '';
+    this.compModalOpen.set(true);
+  }
+
+  abrirModalCapacidad(competenciaId: number): void {
+    if (!this.puedeEditar()) {
+      this.showToast('La currícula vigente no permite edición (estado inactivo)', 'error');
+      return;
+    }
+    this.compModalTipo.set('capacidad');
+    this.compCapacidadParentId.set(competenciaId);
+    this.formCompNombre = '';
+    this.compModalOpen.set(true);
+    const s = new Set(this.compExp());
+    s.add(competenciaId);
+    this.compExp.set(s);
+  }
+
+  cerrarModalComp(): void {
+    this.compModalOpen.set(false);
+    this.compCapacidadParentId.set(null);
+    this.formCompNombre = '';
+  }
+
+  guardarCompModal(): void {
+    const nombre = this.formCompNombre.trim();
+    if (!nombre) return;
+    if (this.compModalTipo() === 'competencia') {
+      const cursoId = this.cursoSelId();
+      if (!cursoId) return;
+      this.curriculaSvc.createCompetencia({ cursoId, nombre }).subscribe({
+        next: (created) => {
+          this._competencias.update((list) => [...list, created]);
+          this.cerrarModalComp();
+          this.showToast('Competencia creada');
+          const s = new Set(this.compExp());
+          s.add(created.id);
+          this.compExp.set(s);
+        },
+        error: (err) => {
+          const msg =
+            (typeof err?.error?.message === 'string' && err.error.message) ||
+            'No se pudo crear la competencia';
+          this.showToast(msg, 'error');
+        },
+      });
+      return;
+    }
+    const competenciaId = this.compCapacidadParentId();
+    if (!competenciaId) return;
+    const orden = this.capsForComp(competenciaId).length + 1;
+    this.curriculaSvc.createCapacidad({ competenciaId, nombre, orden }).subscribe({
+      next: (created) => {
+        this._capacidades.update((list) => [...list, created]);
+        this.cerrarModalComp();
+        this.showToast('Capacidad creada');
+        const s = new Set(this.capExp());
+        s.add(competenciaId);
+        this.capExp.set(s);
+      },
+      error: (err) => {
+        const msg =
+          (typeof err?.error?.message === 'string' && err.error.message) ||
+          'No se pudo crear la capacidad';
+        this.showToast(msg, 'error');
+      },
+    });
+  }
+
   // Competencias
   capsForComp(compId: number): Capacidad[] {
     return this._capacidades().filter(c => c.competenciaId === compId).sort((a, b) => a.orden - b.orden);
@@ -2374,7 +2583,10 @@ export class CurriculaComponent implements OnInit {
       next: (updated) => {
         this._curriculas.update(list =>
           list.map(c =>
-            c.nivel === updated.nivel && c.id !== updated.id && c.estado === 'activo'
+            c.nivel === updated.nivel &&
+            c.id !== updated.id &&
+            c.estado === 'activo' &&
+            this.seccionesDeCurriculaSolapan(c.seccion, updated.seccion)
               ? { ...c, estado: 'inactivo' as EstadoCurr }
               : c.id === updated.id
                 ? { ...c, estado: 'activo' as EstadoCurr }
@@ -2387,15 +2599,126 @@ export class CurriculaComponent implements OnInit {
       error: () => this.showToast('No se pudo activar la currícula', 'error'),
     });
   }
-  copiarCurricula(id: number): void {
-    this.curriculaSvc.copyCurricula(id).subscribe({
-      next: (copy) => {
-        this._curriculas.update(list => [...list, copy as Curricula]);
-        this.showToast('Currícula copiada como borrador');
-        this.seleccionarCurricula(copy.id);
+  copiarDesdeAnioAnterior(): void {
+    if (this.copiandoAnioAnterior()) return;
+    const iniciar = (destino: number) => {
+    const origen = destino - 1;
+    this.copiandoAnioAnterior.set(true);
+    this.showToast(`Consultando currículas A.E. ${origen} y ${destino}…`);
+
+    forkJoin({
+      listaOrigen: this.curriculaSvc.loadCurriculas({ anio: origen }),
+      listaDestino: this.curriculaSvc.loadCurriculas({ anio: destino }),
+    }).subscribe({
+      next: ({ listaOrigen, listaDestino }) => {
+        const origenList = listaOrigen.filter((c) => c.anio === origen);
+        const destinoList = listaDestino.filter((c) => c.anio === destino);
+        const nivelesEnDestino = new Set(destinoList.map((c) => c.nivel));
+        const fuentes: Curricula[] = [];
+        for (const nivel of this.NIVELES) {
+          const src = pickCurriculaVigente(origenList, nivel, origen);
+          if (!src || src.anio !== origen) continue;
+          if (nivelesEnDestino.has(nivel)) continue;
+          fuentes.push(src);
+        }
+        this.copiandoAnioAnterior.set(false);
+        if (!fuentes.length) {
+          if (!origenList.length) {
+            this.showToast(
+              `No hay currícula registrada en el A.E. ${origen}. Regístrela o elija otro año en el listado.`,
+              'error',
+            );
+          } else if (this.NIVELES.every((n) => nivelesEnDestino.has(n))) {
+            this.showToast(
+              `El A.E. ${destino} ya tiene currícula para Inicial, Primaria y Secundaria. No hay nada que copiar desde ${origen}.`,
+              'error',
+            );
+          } else {
+            const sinOrigen = this.NIVELES.filter(
+              (n) => !pickCurriculaVigente(origenList, n, origen),
+            );
+            const msg = sinOrigen.length
+              ? `En ${origen} faltan niveles: ${sinOrigen.join(', ')}.`
+              : `Todos los niveles con datos en ${origen} ya existen en el A.E. ${destino}.`;
+            this.showToast(msg, 'error');
+          }
+          return;
+        }
+        this.copyAnioAnteriorFuentes = fuentes;
+        const niveles = fuentes.map((f) => f.nivel).join(', ');
+        this.copyAnioAnteriorResumen.set({ origen, destino, niveles });
+        this.copyAnioAnteriorModal.set(true);
       },
-      error: () => this.showToast('No se pudo copiar la currícula', 'error'),
+      error: () => {
+        this.copiandoAnioAnterior.set(false);
+        this.showToast('No se pudieron consultar las currículas por año (revise que el backend esté activo).', 'error');
+      },
     });
+  };
+
+    if (this.anioEscolarVigente != null) {
+      iniciar(this.anioEscolarVigente);
+      return;
+    }
+    this.periodosSvc.resolveContext().subscribe({
+      next: (ctx) => {
+        this.anioEscolarVigente = ctx.anioEscolar;
+        iniciar(ctx.anioEscolar);
+      },
+      error: () => this.showToast('No se pudo obtener el año escolar vigente', 'error'),
+    });
+  }
+
+  cerrarCopyAnioAnteriorModal(): void {
+    if (this.copiandoAnioAnterior()) return;
+    this.copyAnioAnteriorModal.set(false);
+    this.copyAnioAnteriorResumen.set(null);
+    this.copyAnioAnteriorFuentes = [];
+  }
+
+  confirmarCopyAnioAnterior(): void {
+    const res = this.copyAnioAnteriorResumen();
+    const fuentes = this.copyAnioAnteriorFuentes;
+    if (!res?.destino || !fuentes.length || this.copiandoAnioAnterior()) return;
+    const { origen, destino } = res;
+    this.copiandoAnioAnterior.set(true);
+    forkJoin(fuentes.map((f) => this.curriculaSvc.copyCurricula(f.id, destino))).subscribe({
+      next: (copies) => {
+        this._curriculas.update((list) => {
+          const ids = new Set(list.map((c) => c.id));
+          const merged = [...list];
+          for (const c of copies) {
+            if (!ids.has(c.id)) merged.push(c as Curricula);
+          }
+          return merged;
+        });
+        this.copiandoAnioAnterior.set(false);
+        this.copyAnioAnteriorModal.set(false);
+        this.copyAnioAnteriorResumen.set(null);
+        this.copyAnioAnteriorFuentes = [];
+        this.showToast(
+          `${copies.length} currícula(s) copiada(s): A.E. ${origen} → ${destino} (borrador)`,
+        );
+        this.tab.set('curriculas');
+        if (copies[0]) this.seleccionarCurricula(copies[0].id);
+      },
+      error: (err) => {
+        this.copiandoAnioAnterior.set(false);
+        const msg =
+          (typeof err?.error?.message === 'string' && err.error.message) ||
+          (typeof err?.message === 'string' ? err.message : 'No se pudo copiar la currícula');
+        this.showToast(msg, 'error');
+      },
+    });
+  }
+
+  copiarCurricula(c: Curricula): void {
+    this.abrirModalCurr();
+    this.formAnio = c.anio;
+    this.formNivel = c.nivel;
+    this.formSeccion = '';
+    this.formEscala = c.tipoEscala;
+    this.formPeriodo = c.tipoPeriodo;
   }
   abrirModalCurr(c?: Curricula): void {
     if (c) {
@@ -2406,6 +2729,7 @@ export class CurriculaComponent implements OnInit {
       this.curricEditId.set(c.id);
       this.formAnio = c.anio;
       this.formNivel = c.nivel;
+      this.formSeccion = c.seccion ?? '';
       this.formVersion = c.version;
       this.formEscala = c.tipoEscala;
       this.formPeriodo = c.tipoPeriodo;
@@ -2413,6 +2737,7 @@ export class CurriculaComponent implements OnInit {
       this.curricEditId.set(null);
       this.formAnio = 2026;
       this.formNivel = 'Primaria';
+      this.formSeccion = '';
       this.formVersion = '1.0';
       this.formEscala = 'numerica';
       this.formPeriodo = 'bimestral';
@@ -2446,11 +2771,17 @@ export class CurriculaComponent implements OnInit {
 
   guardarCurricula(): void {
     const editId = this.curricEditId();
+    const conflicto = this.conflictoCurricula(this.formAnio, this.formNivel, this.formSeccion, editId);
+    if (conflicto) {
+      this.showToast(conflicto, 'error');
+      return;
+    }
     if (editId) {
       this.curriculaSvc.updateCurricula(editId, {
         version: this.formVersion.trim() || '1.0',
         tipoEscala: this.formEscala,
         tipoPeriodo: this.formPeriodo,
+        seccion: this.formSeccion.trim().toUpperCase(),
       }).subscribe({
         next: (updated) => {
           this._curriculas.update(list =>
@@ -2464,7 +2795,7 @@ export class CurriculaComponent implements OnInit {
           this.cerrarModalCurr();
           this.showToast('Currícula actualizada');
         },
-        error: () => this.showToast('No se pudo actualizar la currícula', 'error'),
+        error: (err) => this.showToast(this.mensajeError(err, 'No se pudo actualizar la currícula'), 'error'),
       });
       return;
     }
@@ -2472,22 +2803,82 @@ export class CurriculaComponent implements OnInit {
     this.curriculaSvc.createCurricula({
       anio: this.formAnio,
       nivel: this.formNivel,
+      seccion: this.formSeccion.trim().toUpperCase(),
       tipoEscala: this.formEscala,
       tipoPeriodo: this.formPeriodo,
     }).subscribe({
       next: (created) => {
         this._curriculas.update(list => [...list, created as Curricula]);
         this.cerrarModalCurr();
-        this.showToast(`Currícula ${this.formNivel} ${this.formAnio} creada con estructura clonada`);
+        const sec = this.etiquetaSeccion(created.seccion);
+        this.showToast(`Currícula ${this.formNivel} ${this.formAnio} (${sec}) creada`);
         this.seleccionarCurricula(created.id);
       },
-      error: () => this.showToast('No se pudo crear la currícula', 'error'),
+      error: (err) => this.showToast(this.mensajeError(err, 'No se pudo crear la currícula'), 'error'),
     });
+  }
+
+  etiquetaSeccion(seccion?: string | null): string {
+    const sec = (seccion ?? '').trim().toUpperCase();
+    return sec ? `Sección ${sec}` : 'Todas';
+  }
+
+  etiquetaCurricula(c: Curricula): string {
+    return `${c.anio} · ${this.etiquetaSeccion(c.seccion)} · v${c.version} (${c.estado})`;
+  }
+
+  private seccionesDeCurriculaSolapan(a?: string | null, b?: string | null): boolean {
+    const sa = (a ?? '').trim().toUpperCase();
+    const sb = (b ?? '').trim().toUpperCase();
+    if (!sa || !sb) return true;
+    return sa === sb;
+  }
+
+  private conflictoCurricula(
+    anio: number,
+    nivel: string,
+    seccion: string,
+    excludeId: number | null,
+  ): string | null {
+    const ie = this.tenant.effectiveInstitutionId();
+    if (ie == null) {
+      return 'Seleccione una institución educativa. La currícula se registra por institución.';
+    }
+    const sec = seccion.trim().toUpperCase();
+    const hit = this._curriculas().find(
+      (c) =>
+        (c.institutionId == null || c.institutionId === ie) &&
+        c.anio === anio &&
+        c.nivel === nivel &&
+        c.id !== excludeId &&
+        this.seccionesDeCurriculaSolapan(sec, c.seccion),
+    );
+    if (!hit) return null;
+    const existente = (hit.seccion ?? '').trim().toUpperCase();
+    if (!existente && sec) {
+      return `En esta institución, la currícula de ${nivel} ${anio} cubre todas las secciones. Para registrar la sección ${sec}, primero asigne la existente a una sección concreta.`;
+    }
+    if (!sec && existente) {
+      return `En esta institución ya hay una currícula de ${nivel} ${anio} para la sección ${existente}. Una de todas las secciones no puede convivir con ella.`;
+    }
+    if (sec && existente === sec) {
+      return `En esta institución ya existe una currícula de ${nivel} ${anio} para la sección ${sec}.`;
+    }
+    return `En esta institución ya existe una currícula de ${nivel} ${anio}. Solo puede haber otra si cada una corresponde a una sección distinta.`;
+  }
+
+  private mensajeError(err: unknown, fallback: string): string {
+    const payload = err as { userMessage?: unknown; error?: { message?: unknown } };
+    const raw = payload?.userMessage ?? payload?.error?.message;
+    if (Array.isArray(raw)) return raw.join('. ');
+    if (typeof raw === 'string' && raw.trim()) return raw;
+    return fallback;
   }
 
   showToast(msg: string, type: 'success' | 'error' = 'success'): void {
     this.toast.set({ show: true, msg, type });
-    setTimeout(() => this.toast.set({ show: false, msg: '', type: 'success' }), 3000);
+    const ms = type === 'error' ? 7000 : 4000;
+    setTimeout(() => this.toast.set({ show: false, msg: '', type: 'success' }), ms);
   }
 }
 

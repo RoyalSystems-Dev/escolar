@@ -124,10 +124,13 @@ export class ExpedientesApiService {
     );
   }
 
-  syncRequisitos(studentId: number): Observable<ApiExpediente> {
-    return this.http.post<ApiExpediente>(
+  syncRequisitos(
+    studentId: number,
+    requisitos: DocumentoRequerido[],
+  ): Observable<ApiStudentDocumentsResponse> {
+    return this.http.post<ApiStudentDocumentsResponse>(
       `${this.base}/${studentId}/documents/sync-requisitos`,
-      {},
+      { requisitos },
     );
   }
 

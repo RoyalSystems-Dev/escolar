@@ -23,6 +23,14 @@ export class NuevaMatriculaService {
     );
   }
 
+  documentoDisponible(numero: string, tipo: string): Observable<{ disponible: boolean; mensaje?: string }> {
+    const params = new HttpParams().set('numero', numero).set('tipo', tipo);
+    return this.http.get<{ disponible: boolean; mensaje?: string }>(
+      `${this.base}/documento-disponible`,
+      { params },
+    );
+  }
+
   loadOccupancy(nivel: string, grado: string): Observable<OcupacionSeccion[]> {
     const params = new HttpParams().set('nivel', nivel).set('grado', grado);
     return this.http.get<OcupacionSeccion[]>(`${this.base}/section-occupancy`, { params });

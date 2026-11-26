@@ -87,6 +87,7 @@ export interface LibretaFilters {
   bimestre: number;
   anio?: number;
   estado?: EstadoLibreta | 'todos';
+  busqueda?: string;
 }
 
 export interface GenerateLibretasPayload extends LibretaFilters {

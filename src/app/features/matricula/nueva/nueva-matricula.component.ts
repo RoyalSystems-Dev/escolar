@@ -72,7 +72,7 @@ function apoderadoVacio(principal = false): Apoderado {
 
       <!-- ── ERROR ── -->
       @if (error()) {
-        <div class="flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-2xl text-sm text-red-800">
+        <div class="sticky top-4 z-20 flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-2xl text-sm text-red-800 shadow-sm">
           <span class="icon text-red-500 shrink-0 mt-0.5">error</span>
           <span>{{ error() }}</span>
         </div>
@@ -137,21 +137,21 @@ function apoderadoVacio(principal = false): Apoderado {
               <div class="form-group sm:col-span-2">
                 <label class="form-label">Nombres <span class="text-red-400">*</span></label>
                 <input type="text" class="form-input" [ngClass]="claseCampo('nombres')"
-                       [(ngModel)]="form.nombres" (ngModelChange)="limpiarCampo('nombres')"
+                       [ngModel]="form.nombres" (ngModelChange)="escribirNombre('nombres', $event)"
                        placeholder="Ej: Juan Carlos">
                 @if (campoError('nombres'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Apellido paterno <span class="text-red-400">*</span></label>
                 <input type="text" class="form-input" [ngClass]="claseCampo('apellidoPaterno')"
-                       [(ngModel)]="form.apellidoPaterno" (ngModelChange)="limpiarCampo('apellidoPaterno')"
+                       [ngModel]="form.apellidoPaterno" (ngModelChange)="escribirNombre('apellidoPaterno', $event)"
                        placeholder="Ej: García">
                 @if (campoError('apellidoPaterno'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Apellido materno <span class="text-red-400">*</span></label>
                 <input type="text" class="form-input" [ngClass]="claseCampo('apellidoMaterno')"
-                       [(ngModel)]="form.apellidoMaterno" (ngModelChange)="limpiarCampo('apellidoMaterno')"
+                       [ngModel]="form.apellidoMaterno" (ngModelChange)="escribirNombre('apellidoMaterno', $event)"
                        placeholder="Ej: Pérez">
                 @if (campoError('apellidoMaterno'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
@@ -170,16 +170,16 @@ function apoderadoVacio(principal = false): Apoderado {
               <div class="form-group">
                 <label class="form-label">{{ labelDocumento() }} <span class="text-red-400">*</span></label>
                 <input type="text" class="form-input" [ngClass]="claseCampo('dni')"
-                       [(ngModel)]="form.dni" (ngModelChange)="limpiarCampo('dni')"
+                       [ngModel]="form.dni" (ngModelChange)="escribirDocumentoEstudiante($event)"
                        [placeholder]="placeholderDocumento()"
                        [maxlength]="maxLengthDocumento()"
                        [attr.inputmode]="form.tipoDocumento === 'DNI' ? 'numeric' : 'text'">
                 @if (campoError('dni'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group sm:col-span-2">
-                <label class="form-label">Fecha de Nacimiento</label>
+                <label class="form-label">Fecha de Nacimiento <span class="text-red-400">*</span></label>
                 <input type="date" class="form-input" [ngClass]="claseCampo('fechaNac')"
-                       [(ngModel)]="form.fechaNac" (ngModelChange)="limpiarCampo('fechaNac')">
+                       [(ngModel)]="form.fechaNac" (ngModelChange)="limpiarCampo('fechaNac')" required>
                 @if (campoError('fechaNac'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
             </div>
@@ -310,8 +310,8 @@ function apoderadoVacio(principal = false): Apoderado {
                     <label class="form-label">Nombres{{ ap.esPrincipal ? ' *' : '' }}</label>
                     <input type="text" class="form-input"
                            [ngClass]="claseCampo(apoderadoCampoKey(i, 'nombres'))"
-                           [(ngModel)]="ap.nombres"
-                           (ngModelChange)="limpiarCampo(apoderadoCampoKey(i, 'nombres'))"
+                           [ngModel]="ap.nombres"
+                           (ngModelChange)="escribirNombreApoderado(i, 'nombres', $event)"
                            placeholder="Ej: Carlos">
                     @if (campoError(apoderadoCampoKey(i, 'nombres')); as err) {
                       <p class="form-error mt-1">{{ err }}</p>
@@ -321,8 +321,8 @@ function apoderadoVacio(principal = false): Apoderado {
                     <label class="form-label">Apellido paterno{{ ap.esPrincipal ? ' *' : '' }}</label>
                     <input type="text" class="form-input"
                            [ngClass]="claseCampo(apoderadoCampoKey(i, 'apellidoPaterno'))"
-                           [(ngModel)]="ap.apellidoPaterno"
-                           (ngModelChange)="limpiarCampo(apoderadoCampoKey(i, 'apellidoPaterno'))"
+                           [ngModel]="ap.apellidoPaterno"
+                           (ngModelChange)="escribirNombreApoderado(i, 'apellidoPaterno', $event)"
                            placeholder="Ej: Vega">
                     @if (campoError(apoderadoCampoKey(i, 'apellidoPaterno')); as err) {
                       <p class="form-error mt-1">{{ err }}</p>
@@ -332,8 +332,8 @@ function apoderadoVacio(principal = false): Apoderado {
                     <label class="form-label">Apellido materno{{ ap.esPrincipal ? ' *' : '' }}</label>
                     <input type="text" class="form-input"
                            [ngClass]="claseCampo(apoderadoCampoKey(i, 'apellidoMaterno'))"
-                           [(ngModel)]="ap.apellidoMaterno"
-                           (ngModelChange)="limpiarCampo(apoderadoCampoKey(i, 'apellidoMaterno'))"
+                           [ngModel]="ap.apellidoMaterno"
+                           (ngModelChange)="escribirNombreApoderado(i, 'apellidoMaterno', $event)"
                            placeholder="Ej: Ramos">
                     @if (campoError(apoderadoCampoKey(i, 'apellidoMaterno')); as err) {
                       <p class="form-error mt-1">{{ err }}</p>
@@ -352,8 +352,8 @@ function apoderadoVacio(principal = false): Apoderado {
                     <label class="form-label">{{ labelDocumentoApoderado(ap) }}{{ ap.esPrincipal ? ' *' : '' }}</label>
                     <input type="text" class="form-input"
                            [ngClass]="claseCampo(apoderadoCampoKey(i, 'dni'))"
-                           [(ngModel)]="ap.dni"
-                           (ngModelChange)="limpiarCampo(apoderadoCampoKey(i, 'dni'))"
+                           [ngModel]="ap.dni"
+                           (ngModelChange)="escribirDocumentoApoderado(i, $event)"
                            [placeholder]="placeholderDocumentoApoderado(ap)"
                            [maxlength]="maxLengthDocumentoApoderado(ap)"
                            [attr.inputmode]="ap.tipoDocumento === 'DNI' ? 'numeric' : 'text'">
@@ -467,7 +467,7 @@ function apoderadoVacio(principal = false): Apoderado {
                       ? 'border-green-500 bg-green-500 text-white shadow-lg shadow-green-200'
                       : 'border-gray-200 text-gray-500 hover:border-green-300 hover:bg-green-50'">
                     <span>{{ s }}</span>
-                    <span class="text-[9px] font-normal opacity-80">{{ disponiblesSeccion(s) }} vac.</span>
+                    <span class="text-[9px] font-normal opacity-80">{{ etiquetaVacantes(s) }}</span>
                   </button>
                 }
               </div>
@@ -867,9 +867,79 @@ export class NuevaMatriculaComponent implements OnInit {
     });
   }
 
-  disponiblesSeccion(seccion: string): number {
+  disponiblesSeccion(seccion: string): number | null {
     const item = this.ocupacion().find((o) => o.seccion === seccion);
-    return item?.disponibles ?? 30;
+    if (!item) return null;
+    return Math.min(item.disponibles, item.capacidad);
+  }
+
+  etiquetaVacantes(seccion: string): string {
+    const n = this.disponiblesSeccion(seccion);
+    return n == null ? '…' : `${n} vac.`;
+  }
+
+  escribirNombre(
+    campo: 'nombres' | 'apellidoPaterno' | 'apellidoMaterno',
+    valor: string,
+  ): void {
+    this.form[campo] = this.soloLetras(valor);
+    this.limpiarCampo(campo);
+  }
+
+  escribirDocumentoEstudiante(valor: string): void {
+    this.form.dni = this.filtrarDocumento(this.form.tipoDocumento, valor);
+    this.limpiarCampo('dni');
+  }
+
+  escribirNombreApoderado(
+    i: number,
+    campo: 'nombres' | 'apellidoPaterno' | 'apellidoMaterno',
+    valor: string,
+  ): void {
+    this.form.apoderados[i][campo] = this.soloLetras(valor);
+    this.limpiarCampo(this.apoderadoCampoKey(i, campo));
+  }
+
+  escribirDocumentoApoderado(i: number, valor: string): void {
+    const ap = this.form.apoderados[i];
+    ap.dni = this.filtrarDocumento(ap.tipoDocumento, valor);
+    this.limpiarCampo(this.apoderadoCampoKey(i, 'dni'));
+  }
+
+  private soloLetras(valor: string): string {
+    return valor.replace(/[^\p{L}\s'.-]/gu, '');
+  }
+
+  private filtrarDocumento(tipo: string, valor: string): string {
+    if (tipo === 'DNI') return valor.replace(/\D/g, '').slice(0, 8);
+    if (tipo === 'CE' || tipo === 'Pasaporte' || tipo === 'PTP') {
+      return valor
+        .replace(/[^A-Za-z0-9]/g, '')
+        .slice(0, maxLengthNumeroDocumento(tipo as TipoDocumentoIdentidad));
+    }
+    return valor.slice(0, 20);
+  }
+
+  private verificarDocumentoYAvanzar(): void {
+    const numero = this.form.dni.trim();
+    if (!numero) {
+      this.paso++;
+      return;
+    }
+    this.matriculaService.documentoDisponible(numero, this.form.tipoDocumento).subscribe({
+      next: (res) => {
+        if (!res.disponible) {
+          const msg = res.mensaje ?? 'Ya existe un estudiante con ese número de documento';
+          this.fieldErrors.set({ ...this.fieldErrors(), dni: msg });
+          this.error.set(msg);
+          return;
+        }
+        this.paso++;
+      },
+      error: () => {
+        this.error.set('No se pudo verificar el documento. Intenta nuevamente.');
+      },
+    });
   }
 
   gradoNombre(): string {
@@ -939,7 +1009,11 @@ export class NuevaMatriculaComponent implements OnInit {
   siguiente(): void {
     this.error.set(null);
 
-    if (this.paso === 1 && !this.validarPaso1()) return;
+    if (this.paso === 1) {
+      if (!this.validarPaso1()) return;
+      this.verificarDocumentoYAvanzar();
+      return;
+    }
     if (this.paso === 2 && !this.validarPaso2()) return;
 
     if (this.paso === 4) {
@@ -981,7 +1055,10 @@ export class NuevaMatriculaComponent implements OnInit {
   }
 
   validarPaso2(): boolean {
-    const errors = validarApoderadosCampos(this.form.apoderados);
+    const errors = validarApoderadosCampos(this.form.apoderados, {
+      tipoDocumento: this.form.tipoDocumento,
+      dni: this.form.dni,
+    });
     this.fieldErrors.set(errors);
     if (Object.keys(errors).length) {
       this.error.set(primerErrorMatricula(errors));
@@ -1026,8 +1103,13 @@ export class NuevaMatriculaComponent implements OnInit {
         this.paso = 5;
       },
       error: (err) => {
-        const msg = err?.error?.message;
-        this.error.set(typeof msg === 'string' ? msg : 'No se pudo registrar la matrícula. Intenta nuevamente.');
+        const raw = err?.userMessage ?? err?.error?.message ?? err?.message;
+        const msg = Array.isArray(raw) ? raw.join(', ') : raw;
+        this.error.set(
+          typeof msg === 'string' && msg.trim() && !msg.startsWith('Http failure')
+            ? msg
+            : 'No se pudo registrar la matrícula. Intenta nuevamente.',
+        );
       },
     });
   }

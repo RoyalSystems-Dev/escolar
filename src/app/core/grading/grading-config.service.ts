@@ -12,6 +12,7 @@ import {
   GradingScaleNivelItem,
   TipoEscalaCurriculum,
   nivelFromNota,
+  sistemaEvalLabel,
   nivelBadge,
   promedioColor,
 } from './grading-config.model';
@@ -95,10 +96,13 @@ export class GradingConfigService {
   }
 
   labelSistema(): string {
-    const s = this.config().sistemaEval;
-    if (s === 'literal') return 'Por competencias';
-    if (s === 'mixto') return 'Mixto';
-    return 'Numérico';
+    return sistemaEvalLabel(this.config().sistemaEval);
+  }
+
+  algunNivelUsaCompetencias(): boolean {
+    return (this.scaleContext()?.escalasPorNivel ?? []).some(
+      (item) => item.tipoEscala === 'literal' || item.tipoEscala === 'competencia',
+    );
   }
 
   loadScaleContext(): Observable<GradingScaleContext> {

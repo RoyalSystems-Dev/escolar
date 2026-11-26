@@ -1,16 +1,23 @@
-﻿import { Component, inject, OnInit, signal } from '@angular/core';
+﻿import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { forkJoin } from 'rxjs';
+import { OverlayPortalDirective } from '../../../core/overlay/overlay-portal.directive';
 import { LayoutService } from '../../../core/layout/services/layout.service';
 import { GradingConfigService } from '../../../core/grading/grading-config.service';
 import { InstitucionalService } from './institucional.service';
 import { Nivel, Periodo, Sede, ConfigSistema, ModuloSistema, InstitucionData, Grado, InstitutionConfigResponse } from './institucional.model';
+import {
+  ANIOS_ESCOLARES_DATOS_GENERALES,
+  primerErrorDatosGenerales,
+  validarCampoDatosGenerales,
+  validarDatosGenerales,
+} from './datos-generales.validation';
 
 @Component({
   selector: 'app-institucional',
   standalone: true,
-  imports: [FormsModule, NgClass],
+  imports: [FormsModule, NgClass, OverlayPortalDirective],
   template: `
     <div class="space-y-5">
       <!-- Encabezado -->
@@ -54,40 +61,66 @@ import { Nivel, Periodo, Sede, ConfigSistema, ModuloSistema, InstitucionData, Gr
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <div class="form-group lg:col-span-2">
                 <label class="form-label">Nombre completo *</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.nombre" placeholder="Ej: Institucion Educativa Privada San Martin">
+                <input class="form-input" type="text" maxlength="200" [ngClass]="claseCampo('nombre')"
+                       [(ngModel)]="inst.nombre" (ngModelChange)="onCampoFormChange('nombre')" (blur)="onCampoBlur('nombre')"
+                       placeholder="Ej: Institucion Educativa Privada San Martin">
+                @if (campoError('nombre'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Siglas / Nombre corto</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.siglas" placeholder="Ej: IEP SMP">
+                <input class="form-input" type="text" maxlength="40" [ngClass]="claseCampo('siglas')"
+                       [(ngModel)]="inst.siglas" (ngModelChange)="onCampoFormChange('siglas')" (blur)="onCampoBlur('siglas')"
+                       placeholder="Ej: IEP SMP">
+                @if (campoError('siglas'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">RUC *</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.ruc" placeholder="20512345678" maxlength="11">
+                <input class="form-input" type="text" inputmode="numeric" maxlength="11" pattern="[0-9]*"
+                       autocomplete="off" [ngClass]="claseCampo('ruc')"
+                       [ngModel]="inst.ruc" (ngModelChange)="onRucChange($event)"
+                       (keydown)="bloquearTeclaNoNumerica($event)" (blur)="onCampoBlur('ruc')"
+                       placeholder="20512345678">
+                @if (campoError('ruc'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Codigo Modular (MINEDU)</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.codigoModular" placeholder="Ej: 0654321">
+                <input class="form-input" type="text" inputmode="numeric" maxlength="8" pattern="[0-9]{6,8}"
+                       [ngClass]="claseCampo('codigoModular')" [(ngModel)]="inst.codigoModular"
+                       (ngModelChange)="onCampoFormChange('codigoModular')" (blur)="onCampoBlur('codigoModular')"
+                       placeholder="Ej: 0654321">
+                @if (campoError('codigoModular'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Tipo de Gestion</label>
-                <select class="form-select" [(ngModel)]="inst.tipoGestion">
+                <select class="form-select" [ngClass]="claseCampo('tipoGestion')" [(ngModel)]="inst.tipoGestion"
+                        (ngModelChange)="onCampoFormChange('tipoGestion')" (blur)="onCampoBlur('tipoGestion')">
                   <option value="privada">Privada</option>
                   <option value="publica">Publica</option>
                   <option value="parroquial">Parroquial</option>
                   <option value="convenio">Convenio</option>
                 </select>
+                @if (campoError('tipoGestion'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">UGEL</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.ugel" placeholder="Ej: UGEL 01">
+                <input class="form-input" type="text" maxlength="80" [ngClass]="claseCampo('ugel')"
+                       [(ngModel)]="inst.ugel" (ngModelChange)="onCampoFormChange('ugel')" (blur)="onCampoBlur('ugel')"
+                       placeholder="Ej: UGEL 01">
+                @if (campoError('ugel'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">DRE</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.dre" placeholder="Ej: DRELM">
+                <input class="form-input" type="text" maxlength="80" [ngClass]="claseCampo('dre')"
+                       [(ngModel)]="inst.dre" (ngModelChange)="onCampoFormChange('dre')" (blur)="onCampoBlur('dre')"
+                       placeholder="Ej: DRELM">
+                @if (campoError('dre'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Resolucion de Creacion</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.resolucion" placeholder="Ej: RD N 1234-2005">
+                <input class="form-input" type="text" maxlength="120" [ngClass]="claseCampo('resolucion')"
+                       [(ngModel)]="inst.resolucion" (ngModelChange)="onCampoFormChange('resolucion')" (blur)="onCampoBlur('resolucion')"
+                       placeholder="Ej: RD N 1234-2005">
+                @if (campoError('resolucion'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
             </div>
           </div>
@@ -99,43 +132,74 @@ import { Nivel, Periodo, Sede, ConfigSistema, ModuloSistema, InstitucionData, Gr
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <div class="form-group lg:col-span-3">
                 <label class="form-label">Direccion *</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.direccion" placeholder="Av. / Jr. / Calle, numero, urbanizacion">
+                <input class="form-input" type="text" maxlength="200" [ngClass]="claseCampo('direccion')"
+                       [(ngModel)]="inst.direccion" (ngModelChange)="onCampoFormChange('direccion')" (blur)="onCampoBlur('direccion')"
+                       placeholder="Av. / Jr. / Calle, numero, urbanizacion">
+                @if (campoError('direccion'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Distrito</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.distrito" placeholder="Ej: San Juan de Miraflores">
+                <input class="form-input" type="text" maxlength="80" [ngClass]="claseCampo('distrito')"
+                       [(ngModel)]="inst.distrito" (ngModelChange)="onCampoFormChange('distrito')" (blur)="onCampoBlur('distrito')"
+                       placeholder="Ej: San Juan de Miraflores">
+                @if (campoError('distrito'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Provincia</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.provincia" placeholder="Ej: Lima">
+                <input class="form-input" type="text" maxlength="80" [ngClass]="claseCampo('provincia')"
+                       [(ngModel)]="inst.provincia" (ngModelChange)="onCampoFormChange('provincia')" (blur)="onCampoBlur('provincia')"
+                       placeholder="Ej: Lima">
+                @if (campoError('provincia'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Region / Departamento</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.region" placeholder="Ej: Lima">
+                <input class="form-input" type="text" maxlength="80" [ngClass]="claseCampo('region')"
+                       [(ngModel)]="inst.region" (ngModelChange)="onCampoFormChange('region')" (blur)="onCampoBlur('region')"
+                       placeholder="Ej: Lima">
+                @if (campoError('region'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Codigo Postal</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.codigoPostal" placeholder="Ej: 15800">
+                <input class="form-input" type="text" inputmode="numeric" maxlength="10" pattern="[0-9]{4,10}"
+                       [ngClass]="claseCampo('codigoPostal')" [(ngModel)]="inst.codigoPostal"
+                       (ngModelChange)="onCampoFormChange('codigoPostal')" (blur)="onCampoBlur('codigoPostal')"
+                       placeholder="Ej: 15800">
+                @if (campoError('codigoPostal'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Telefono Principal *</label>
-                <input class="form-input" type="tel" [(ngModel)]="inst.telefono" placeholder="Ej: 01-5551234">
+                <input class="form-input" type="tel" maxlength="30" [ngClass]="claseCampo('telefono')"
+                       [(ngModel)]="inst.telefono" (ngModelChange)="onCampoFormChange('telefono')" (blur)="onCampoBlur('telefono')"
+                       placeholder="Ej: 01-5551234">
+                @if (campoError('telefono'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Telefono Secundario</label>
-                <input class="form-input" type="tel" [(ngModel)]="inst.telefono2" placeholder="Ej: 987654321">
+                <input class="form-input" type="tel" maxlength="30" [ngClass]="claseCampo('telefono2')"
+                       [(ngModel)]="inst.telefono2" (ngModelChange)="onCampoFormChange('telefono2')" (blur)="onCampoBlur('telefono2')"
+                       placeholder="Ej: 987654321">
+                @if (campoError('telefono2'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Correo Institucional *</label>
-                <input class="form-input" type="email" [(ngModel)]="inst.email" placeholder="info@colegio.edu.pe">
+                <input class="form-input" type="email" maxlength="120" [ngClass]="claseCampo('email')"
+                       [(ngModel)]="inst.email" (ngModelChange)="onCampoFormChange('email')" (blur)="onCampoBlur('email')"
+                       placeholder="info@colegio.edu.pe">
+                @if (campoError('email'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Pagina Web</label>
-                <input class="form-input" type="url" [(ngModel)]="inst.web" placeholder="https://www.colegio.edu.pe">
+                <input class="form-input" type="url" maxlength="200" [ngClass]="claseCampo('web')"
+                       [(ngModel)]="inst.web" (ngModelChange)="onCampoFormChange('web')" (blur)="onCampoBlur('web')"
+                       placeholder="https://www.colegio.edu.pe">
+                @if (campoError('web'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Facebook</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.facebook" placeholder="facebook.com/colegio">
+                <input class="form-input" type="text" maxlength="200" [ngClass]="claseCampo('facebook')"
+                       [(ngModel)]="inst.facebook" (ngModelChange)="onCampoFormChange('facebook')" (blur)="onCampoBlur('facebook')"
+                       placeholder="facebook.com/colegio">
+                @if (campoError('facebook'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
             </div>
           </div>
@@ -147,15 +211,24 @@ import { Nivel, Periodo, Sede, ConfigSistema, ModuloSistema, InstitucionData, Gr
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               <div class="form-group">
                 <label class="form-label">Director(a) General</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.director" placeholder="Nombres y apellidos">
+                <input class="form-input" type="text" maxlength="120" [ngClass]="claseCampo('director')"
+                       [(ngModel)]="inst.director" (ngModelChange)="onCampoFormChange('director')" (blur)="onCampoBlur('director')"
+                       placeholder="Nombres y apellidos">
+                @if (campoError('director'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Subdirector(a)</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.subdirector" placeholder="Nombres y apellidos">
+                <input class="form-input" type="text" maxlength="120" [ngClass]="claseCampo('subdirector')"
+                       [(ngModel)]="inst.subdirector" (ngModelChange)="onCampoFormChange('subdirector')" (blur)="onCampoBlur('subdirector')"
+                       placeholder="Nombres y apellidos">
+                @if (campoError('subdirector'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Administrador(a)</label>
-                <input class="form-input" type="text" [(ngModel)]="inst.administrador" placeholder="Nombres y apellidos">
+                <input class="form-input" type="text" maxlength="120" [ngClass]="claseCampo('administrador')"
+                       [(ngModel)]="inst.administrador" (ngModelChange)="onCampoFormChange('administrador')" (blur)="onCampoBlur('administrador')"
+                       placeholder="Nombres y apellidos">
+                @if (campoError('administrador'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
             </div>
           </div>
@@ -167,34 +240,43 @@ import { Nivel, Periodo, Sede, ConfigSistema, ModuloSistema, InstitucionData, Gr
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div class="form-group">
                 <label class="form-label">Ano Escolar Activo *</label>
-                <select class="form-select" [(ngModel)]="inst.anio">
-                  <option value="2024">2024</option>
-                  <option value="2025">2025</option>
-                  <option value="2026">2026</option>
+                <select class="form-select" [ngClass]="claseCampo('anio')" [(ngModel)]="inst.anio"
+                        (ngModelChange)="onCampoFormChange('anio')" (blur)="onCampoBlur('anio')">
+                  @for (y of aniosEscolaresOpciones; track y) {
+                    <option [value]="y">{{ y }}</option>
+                  }
                 </select>
+                @if (campoError('anio'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Sistema de Evaluacion</label>
-                <select class="form-select" [(ngModel)]="inst.sistemaEval">
-                  <option value="numerico">Numerico (0-20)</option>
+                <select class="form-select" [ngClass]="claseCampo('sistemaEval')" [(ngModel)]="inst.sistemaEval"
+                        (ngModelChange)="onCampoFormChange('sistemaEval')" (blur)="onCampoBlur('sistemaEval')">
+                  <option value="numerico">Numérico (0–20)</option>
                   <option value="literal">Por competencias (AD/A/B/C)</option>
-                  <option value="mixto">Mixto (numeros y competencias)</option>
+                  <option value="mixto">Mixto (números y competencias)</option>
                 </select>
+                @if (campoError('sistemaEval'); as err) { <p class="form-error mt-1">{{ err }}</p> }
                 <p class="text-xs text-gray-400 mt-1">
                   Define si el colegio califica con notas numericas, niveles de logro o ambos.
                 </p>
               </div>
               <div class="form-group">
                 <label class="form-label">Estructura de Periodos</label>
-                <select class="form-select" [(ngModel)]="inst.tipoPeriodo">
+                <select class="form-select" [ngClass]="claseCampo('tipoPeriodo')" [(ngModel)]="inst.tipoPeriodo"
+                        (ngModelChange)="onCampoFormChange('tipoPeriodo')" (blur)="onCampoBlur('tipoPeriodo')">
                   <option value="bimestre">Bimestral (4 periodos)</option>
                   <option value="trimestre">Trimestral (3 periodos)</option>
                   <option value="semestre">Semestral (2 periodos)</option>
                 </select>
+                @if (campoError('tipoPeriodo'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
               <div class="form-group">
                 <label class="form-label">Nota minima aprobatoria</label>
-                <input class="form-input" type="number" [(ngModel)]="inst.notaMinima" min="1" max="20" placeholder="11">
+                <input class="form-input" type="number" min="1" max="20" step="1" [ngClass]="claseCampo('notaMinima')"
+                       [(ngModel)]="inst.notaMinima" (ngModelChange)="onCampoFormChange('notaMinima')" (blur)="onCampoBlur('notaMinima')"
+                       placeholder="11">
+                @if (campoError('notaMinima'); as err) { <p class="form-error mt-1">{{ err }}</p> }
               </div>
             </div>
             @if (inst.sistemaEval !== 'numerico') {
@@ -203,15 +285,21 @@ import { Nivel, Periodo, Sede, ConfigSistema, ModuloSistema, InstitucionData, Gr
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div class="form-group">
                     <label class="form-label">AD — Logro destacado</label>
-                    <input class="form-input" type="number" [(ngModel)]="inst.escalaLogro!.AD" min="1" max="20" step="0.5">
+                    <input class="form-input" type="number" min="0" max="20" step="0.5" [ngClass]="claseCampo('escalaAD')"
+                           [(ngModel)]="inst.escalaLogro!.AD" (ngModelChange)="onCampoFormChange('escalaAD')" (blur)="onCampoBlur('escalaAD')">
+                    @if (campoError('escalaAD'); as err) { <p class="form-error mt-1">{{ err }}</p> }
                   </div>
                   <div class="form-group">
                     <label class="form-label">A — Logro esperado</label>
-                    <input class="form-input" type="number" [(ngModel)]="inst.escalaLogro!.A" min="1" max="20" step="0.5">
+                    <input class="form-input" type="number" min="0" max="20" step="0.5" [ngClass]="claseCampo('escalaA')"
+                           [(ngModel)]="inst.escalaLogro!.A" (ngModelChange)="onCampoFormChange('escalaA')" (blur)="onCampoBlur('escalaA')">
+                    @if (campoError('escalaA'); as err) { <p class="form-error mt-1">{{ err }}</p> }
                   </div>
                   <div class="form-group">
                     <label class="form-label">B — En proceso</label>
-                    <input class="form-input" type="number" [(ngModel)]="inst.escalaLogro!.B" min="1" max="20" step="0.5">
+                    <input class="form-input" type="number" min="0" max="20" step="0.5" [ngClass]="claseCampo('escalaB')"
+                           [(ngModel)]="inst.escalaLogro!.B" (ngModelChange)="onCampoFormChange('escalaB')" (blur)="onCampoBlur('escalaB')">
+                    @if (campoError('escalaB'); as err) { <p class="form-error mt-1">{{ err }}</p> }
                   </div>
                 </div>
                 <p class="text-xs text-gray-400 mt-1">Por debajo de B se considera nivel C (inicio).</p>
@@ -256,10 +344,26 @@ import { Nivel, Periodo, Sede, ConfigSistema, ModuloSistema, InstitucionData, Gr
                       <button class="btn btn-ghost btn-sm text-indigo-600" (click)="editarSede(sede)" title="Editar">
                         <span class="icon icon-sm">edit</span> Editar
                       </button>
-                      <button class="btn-icon text-red-400" (click)="eliminarSede(sede.id)"
-                        title="Eliminar" [disabled]="sedes().length <= 1">
-                        <span class="icon icon-sm">delete_outline</span>
-                      </button>
+                      @if (sede.estado === 'activo') {
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-sm text-amber-600"
+                          title="Inactivar sede"
+                          [disabled]="sedesActivas() <= 1"
+                          (click)="solicitarCambioEstadoSede(sede)"
+                        >
+                          <span class="icon icon-sm">pause_circle</span> Inactivar
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-sm text-green-600"
+                          title="Reactivar sede"
+                          (click)="solicitarCambioEstadoSede(sede)"
+                        >
+                          <span class="icon icon-sm">play_circle</span> Activar
+                        </button>
+                      }
                     </div>
                   </div>
                 </div>
@@ -488,6 +592,9 @@ import { Nivel, Periodo, Sede, ConfigSistema, ModuloSistema, InstitucionData, Gr
       <!-- TAB: PERIODOS ACADEMICOS -->
       @if (tabActivo() === 'periodos') {
         <fieldset [disabled]="!modoEdicion()" class="space-y-4 animate-fade-in border-0 p-0 m-0 min-w-0">
+          <p class="text-xs text-gray-500">
+            Fuente única del año y periodos en vigencia: al guardar la IE se sincroniza con Maestros (años escolares y periodos académicos).
+          </p>
           <div class="flex items-center gap-3 flex-wrap">
             <span class="text-sm text-gray-600">Ano escolar activo:</span>
             <span class="badge badge-indigo">{{ inst.anio }}</span>
@@ -602,6 +709,82 @@ import { Nivel, Periodo, Sede, ConfigSistema, ModuloSistema, InstitucionData, Gr
           <span class="icon">error</span> {{ errorGuardado() }}
         </div>
       }
+      @if (mensajeSede()) {
+        <div class="fixed bottom-5 right-5 bg-indigo-600 text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-2 animate-fade-in z-50 max-w-md">
+          <span class="icon">check_circle</span> {{ mensajeSede() }}
+        </div>
+      }
+
+      @if (modalEstadoSede() && sedeEstadoPendiente(); as sede) {
+        <div
+          appOverlayPortal
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          (click)="cerrarModalEstadoSede()"
+        >
+          <div
+            class="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-scale-in"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="sede-estado-modal-title"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="px-6 py-5 border-b">
+              <div class="flex items-center gap-3">
+                <div
+                  class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+                  [ngClass]="sede.estado === 'activo' ? 'bg-amber-100' : 'bg-green-100'"
+                >
+                  <span
+                    class="icon"
+                    [ngClass]="sede.estado === 'activo' ? 'text-amber-600' : 'text-green-600'"
+                    style="font-size:24px"
+                  >{{ sede.estado === 'activo' ? 'pause_circle' : 'play_circle' }}</span>
+                </div>
+                <div>
+                  <h3 id="sede-estado-modal-title" class="font-bold text-gray-900 text-lg">
+                    {{ sede.estado === 'activo' ? 'Inactivar sede' : 'Reactivar sede' }}
+                  </h3>
+                  <p class="text-xs text-gray-400 mt-0.5">{{ sede.nombre }} · {{ sede.codigo }}</p>
+                </div>
+              </div>
+            </div>
+            <div class="px-6 py-5 space-y-4">
+              @if (sede.estado === 'activo') {
+                <p class="text-sm text-gray-600">
+                  ¿Desea inactivar esta sede? Dejará de estar disponible para nuevas matrículas y asignaciones, pero los
+                  datos históricos se conservan. Podrá reactivarla cuando lo necesite.
+                </p>
+              } @else {
+                <p class="text-sm text-gray-600">
+                  ¿Desea reactivar esta sede? Volverá a estar disponible según los niveles y turnos configurados.
+                </p>
+              }
+              <div class="flex gap-2 rounded-xl p-3 text-xs border"
+                [ngClass]="sede.estado === 'activo' ? 'bg-amber-50 text-amber-800 border-amber-100' : 'bg-green-50 text-green-800 border-green-100'">
+                <span class="icon shrink-0" style="font-size:16px">info</span>
+                Las sedes no se eliminan del sistema; solo cambian entre activo e inactivo. Esta acción queda registrada en la
+                bitácora de auditoría con su usuario, rol, fecha e IP.
+              </div>
+            </div>
+            <div class="flex gap-3 px-6 py-4 border-t">
+              <button type="button" class="btn btn-secondary flex-1" (click)="cerrarModalEstadoSede()">
+                Cancelar
+              </button>
+              <button
+                type="button"
+                class="btn flex-1"
+                [ngClass]="sede.estado === 'activo' ? 'btn-danger' : 'btn-primary'"
+                [disabled]="cambiandoEstadoSede()"
+                (click)="confirmarCambioEstadoSede()"
+              >
+                {{ cambiandoEstadoSede()
+                  ? 'Procesando…'
+                  : (sede.estado === 'activo' ? 'Sí, inactivar' : 'Sí, reactivar') }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `
 })
@@ -619,6 +802,9 @@ export class InstitucionalComponent implements OnInit {
   nivelGradoSeleccionado = signal<Nivel | null>(null);
   guardado = signal(false);
   errorGuardado = signal('');
+  private readonly fieldErrors = signal<Record<string, string>>({});
+  private readonly camposTocados = signal<Record<string, boolean>>({});
+  private readonly intentoGuardar = signal(false);
 
   tabs = [
     { id: 'general',  label: 'Datos Generales',    icon: 'domain'     },
@@ -630,6 +816,8 @@ export class InstitucionalComponent implements OnInit {
 
   nivelesDisp = ['Inicial', 'Primaria', 'Secundaria'];
   turnosDisp  = ['Manana', 'Tarde', 'Noche'];
+  /** Alineado con maestros de años escolares (2024–2027). */
+  readonly aniosEscolaresOpciones = ANIOS_ESCOLARES_DATOS_GENERALES;
 
   inst: InstitucionData = {
     nombre: 'I.E.P. San Martin de Porres', siglas: 'IEP SMP',
@@ -657,6 +845,12 @@ export class InstitucionalComponent implements OnInit {
       niveles:['Inicial'], turnos:['Manana'], estado:'activo' },
   ]);
   readonly sedes = this._sedes.asReadonly();
+  readonly sedesActivas = computed(() => this._sedes().filter((s) => s.estado === 'activo').length);
+
+  readonly modalEstadoSede = signal(false);
+  readonly sedeEstadoPendiente = signal<Sede | null>(null);
+  readonly cambiandoEstadoSede = signal(false);
+  readonly mensajeSede = signal('');
 
   formSede: Sede = this._sedeVacio();
   formNivel = { nombre: '' };
@@ -732,6 +926,7 @@ export class InstitucionalComponent implements OnInit {
     this.mostrarFormNivel.set(false);
     this.cerrarFormGrado();
     this.modoEdicion.set(false);
+    this.resetValidacionDatos();
   }
 
   private mapNivelesApi(niveles: Nivel[]): Nivel[] {
@@ -892,10 +1087,47 @@ export class InstitucionalComponent implements OnInit {
     });
   }
 
-  eliminarSede(id: number): void {
-    if (this._sedes().length <= 1) return;
-    this.svc.deleteCampus(id).subscribe(() => {
-      this._sedes.update(list => list.filter(s => s.id !== id));
+  solicitarCambioEstadoSede(sede: Sede): void {
+    if (sede.estado === 'activo' && this.sedesActivas() <= 1) {
+      this.errorGuardado.set('Debe mantener al menos una sede activa.');
+      return;
+    }
+    this.sedeEstadoPendiente.set(sede);
+    this.modalEstadoSede.set(true);
+  }
+
+  cerrarModalEstadoSede(): void {
+    if (this.cambiandoEstadoSede()) return;
+    this.modalEstadoSede.set(false);
+    this.sedeEstadoPendiente.set(null);
+  }
+
+  confirmarCambioEstadoSede(): void {
+    const sede = this.sedeEstadoPendiente();
+    if (!sede) return;
+    const nuevoEstado: Sede['estado'] = sede.estado === 'activo' ? 'inactivo' : 'activo';
+    this.cambiandoEstadoSede.set(true);
+    this.errorGuardado.set('');
+    this.svc.updateCampus(sede.id, { estado: nuevoEstado }).subscribe({
+      next: (saved) => {
+        this._sedes.update((list) => list.map((s) => (s.id === saved.id ? saved : s)));
+        this.mensajeSede.set(
+          nuevoEstado === 'inactivo'
+            ? `La sede "${saved.nombre}" fue inactivada.`
+            : `La sede "${saved.nombre}" fue reactivada.`,
+        );
+        setTimeout(() => this.mensajeSede.set(''), 5000);
+        this.cambiandoEstadoSede.set(false);
+        this.cerrarModalEstadoSede();
+      },
+      error: (err: { error?: { message?: string | string[] } }) => {
+        const raw = err?.error?.message;
+        const text = Array.isArray(raw) ? raw[0] : raw;
+        this.errorGuardado.set(
+          text || 'No se pudo actualizar el estado de la sede. Intente nuevamente.',
+        );
+        this.cambiandoEstadoSede.set(false);
+      },
     });
   }
 
@@ -940,8 +1172,80 @@ export class InstitucionalComponent implements OnInit {
     }
   }
 
+  onRucChange(value: string): void {
+    this.inst.ruc = String(value ?? '').replace(/\D/g, '').slice(0, 11);
+    this.onCampoFormChange('ruc');
+  }
+
+  bloquearTeclaNoNumerica(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key.length !== 1) return;
+    if (!/\d/.test(event.key)) event.preventDefault();
+  }
+
+  onCampoBlur(key: string): void {
+    this.camposTocados.update((t) => ({ ...t, [key]: true }));
+    this.validarCampoEnVivo(key);
+  }
+
+  onCampoFormChange(key: string): void {
+    if (key === 'sistemaEval') {
+      for (const escala of ['escalaAD', 'escalaA', 'escalaB']) {
+        if (this.camposTocados()[escala] || this.intentoGuardar()) this.validarCampoEnVivo(escala);
+      }
+    }
+    if (this.camposTocados()[key] || this.intentoGuardar() || this.fieldErrors()[key]) {
+      this.validarCampoEnVivo(key);
+    } else {
+      this.quitarErrorCampo(key);
+    }
+  }
+
+  campoError(key: string): string | null {
+    if (!this.camposTocados()[key] && !this.intentoGuardar()) return null;
+    return this.fieldErrors()[key] ?? null;
+  }
+
+  claseCampo(key: string): string {
+    return this.campoError(key) ? 'border-red-400 focus:border-red-500 focus:ring-red-200' : '';
+  }
+
+  private validarCampoEnVivo(key: string): void {
+    const err = validarCampoDatosGenerales(this.inst, key);
+    if (err) {
+      this.fieldErrors.update((errors) => ({ ...errors, [key]: err }));
+    } else {
+      this.quitarErrorCampo(key);
+    }
+  }
+
+  private quitarErrorCampo(key: string): void {
+    if (!this.fieldErrors()[key]) return;
+    this.fieldErrors.update((errors) => {
+      const next = { ...errors };
+      delete next[key];
+      return next;
+    });
+  }
+
+  private resetValidacionDatos(): void {
+    this.fieldErrors.set({});
+    this.camposTocados.set({});
+    this.intentoGuardar.set(false);
+    this.errorGuardado.set('');
+  }
+
   guardar(): void {
     this.errorGuardado.set('');
+    const errores = validarDatosGenerales(this.inst);
+    this.fieldErrors.set(errores);
+    this.intentoGuardar.set(true);
+    const primero = primerErrorDatosGenerales(errores);
+    if (primero) {
+      this.tabActivo.set('general');
+      this.errorGuardado.set(primero);
+      return;
+    }
     this.svc.save({
       inst: this.inst,
       periodos: this.periodos,
@@ -952,6 +1256,7 @@ export class InstitucionalComponent implements OnInit {
         if (saved) {
           this.aplicarInstitucion(saved);
         }
+        this.resetValidacionDatos();
         this.modoEdicion.set(false);
         this.snapshot = null;
         this.guardado.set(true);

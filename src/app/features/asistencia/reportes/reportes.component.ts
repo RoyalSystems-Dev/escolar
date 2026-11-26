@@ -31,9 +31,7 @@ import { AsistenciaReportesService, triggerFileDownload } from './reportes.servi
           @if (context(); as ctx) {
             <p class="text-sm text-gray-500 mt-0.5">{{ ctx.alcance.label }}</p>
             <p class="text-xs text-gray-400 mt-1">
-              Ruta: <span class="font-mono">/reportes/asistencia</span>
-              · Menú: Reportería → Asistencia
-              · Año {{ ctx.anioEscolar }} · Mes {{ filtro().mes ?? ctx.mesActual }}
+              Año {{ ctx.anioEscolar }} · Mes {{ filtro().mes ?? ctx.mesActual }}
             </p>
             @if (ctx.alcance.consolidado) {
               <p class="text-xs text-indigo-600 mt-1 font-medium">

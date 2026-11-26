@@ -31,9 +31,7 @@ import { ReportesService, triggerFileDownload } from './reportes.service';
           @if (context(); as ctx) {
             <p class="text-sm text-gray-500 mt-0.5">{{ ctx.alcance.label }}</p>
             <p class="text-xs text-gray-400 mt-1">
-              Ruta: <span class="font-mono">/reportes/evaluacion</span>
-              · Menú: Reportería → Evaluación
-              · Año {{ ctx.anioEscolar }} · B{{ ctx.bimestreActual }}
+              Año {{ ctx.anioEscolar }} · Bimestre {{ ctx.bimestreActual }}
             </p>
             @if (ctx.alcance.consolidado) {
               <p class="text-xs text-indigo-600 mt-1 font-medium">

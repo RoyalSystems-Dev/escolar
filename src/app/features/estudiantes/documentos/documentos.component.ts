@@ -8,6 +8,8 @@ import { markTenantReloadReady, setupTenantReload } from '../../../core/tenant/t
 import {
   combinarRequisitosConDocumentos,
   DocumentoMatriculaVista,
+  MENSAJE_REQUISITOS_SIN_DATOS,
+  requisitoTieneDato,
 } from '../shared/documentos-requisitos';
 import { Estudiante, ExpedientesService } from '../services/expedientes.service';
 import {
@@ -172,11 +174,17 @@ import {
               </div>
 
               @if (mensaje()) {
-                <div class="card p-3 text-sm"
+                <div class="card p-4 border-l-4"
                   [class.bg-green-50]="mensajeTipo() === 'ok'"
                   [class.text-green-700]="mensajeTipo() === 'ok'"
+                  [class.text-sm]="mensajeTipo() === 'ok'"
+                  [class.border-green-500]="mensajeTipo() === 'ok'"
                   [class.bg-red-50]="mensajeTipo() === 'error'"
-                  [class.text-red-700]="mensajeTipo() === 'error'">
+                  [class.text-red-800]="mensajeTipo() === 'error'"
+                  [class.border-red-600]="mensajeTipo() === 'error'"
+                  [class.text-base]="mensajeTipo() === 'error'"
+                  [class.font-semibold]="mensajeTipo() === 'error'"
+                  role="status">
                   {{ mensaje() }}
                 </div>
               }
@@ -485,9 +493,25 @@ export class DocumentosComponent implements OnInit {
   sincronizarRequisitos(): void {
     const e = this.seleccionado();
     if (!e) return;
+    const requisitos = this.filas()
+      .filter((d) => d.tipo.trim() && requisitoTieneDato(d))
+      .map((d) => ({
+        tipo: d.tipo.trim(),
+        obligatorio: d.obligatorio,
+        numero: d.numero?.trim() ?? '',
+        estado: d.estado,
+        fechaEntrega: d.fechaEntrega?.trim() ?? '',
+        imagenUrl: d.imagenUrl?.trim() ?? '',
+        tieneArchivo: !!d.archivo,
+      }));
+    if (!requisitos.length) {
+      this.mensajeTipo.set('error');
+      this.mensaje.set(MENSAJE_REQUISITOS_SIN_DATOS);
+      return;
+    }
     this.saving.set(true);
     this.mensaje.set('');
-    this.expedientesSvc.syncRequisitosMatricula(e.id).subscribe({
+    this.expedientesSvc.syncRequisitosMatricula(e.id, requisitos).subscribe({
       next: () => {
         this.cargarDocumentos(e.id);
         this.expedientesSvc.refreshOne(e.id).subscribe();
@@ -495,16 +519,34 @@ export class DocumentosComponent implements OnInit {
         this.mensaje.set('Requisitos de matrícula sincronizados correctamente.');
         this.saving.set(false);
       },
-      error: () => {
+      error: (err) => {
         this.mensajeTipo.set('error');
-        this.mensaje.set('No se pudieron sincronizar los requisitos.');
+        this.mensaje.set(this.textoErrorRequisitos(err));
         this.saving.set(false);
       },
     });
   }
 
+  private textoErrorRequisitos(err: { error?: { message?: string | string[] } }): string {
+    const raw = err?.error?.message;
+    const parts = (Array.isArray(raw) ? raw : [raw])
+      .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+      .map((m) => m.trim());
+    if (parts.some((m) => m.includes(MENSAJE_REQUISITOS_SIN_DATOS))) {
+      return MENSAJE_REQUISITOS_SIN_DATOS;
+    }
+    return parts[0] ?? MENSAJE_REQUISITOS_SIN_DATOS;
+  }
+
   toggleEntregado(doc: DocumentoMatriculaVista, event: Event): void {
-    const checked = (event.target as HTMLInputElement).checked;
+    const input = event.target as HTMLInputElement;
+    const checked = input.checked;
+    if (checked && !doc.archivo && !doc.imagenUrl) {
+      input.checked = false;
+      this.mensajeTipo.set('error');
+      this.mensaje.set('Carga el archivo antes de marcar el documento como entregado.');
+      return;
+    }
     doc.estado = checked ? 'entregado' : 'pendiente';
     if (checked && !doc.fechaEntrega) {
       const hoy = new Date();

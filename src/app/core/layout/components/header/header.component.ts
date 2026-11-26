@@ -130,9 +130,42 @@ import {
             </div>
           }
         </div>
+      } @else if (auth.isAuthenticated() && auth.contextoIe(); as ctx) {
+        <div
+          class="flex items-center gap-2 sm:gap-3 min-w-0 max-w-[min(100%,32rem)] shrink-0 rounded-xl border border-indigo-100 bg-indigo-50/40 px-2.5 sm:px-3 py-1.5"
+          title="Institución y sede de su sesión"
+        >
+          <span class="icon icon-sm text-indigo-600 shrink-0">domain</span>
+          <div class="min-w-0 flex-1">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-indigo-400/90 leading-none mb-0.5">
+              Institución
+            </div>
+            <div class="text-xs sm:text-sm font-medium text-gray-800 truncate leading-snug">
+              @if (ctx.siglas) {
+                <span class="font-bold text-indigo-700">{{ ctx.siglas }}</span>
+                <span class="text-gray-400 mx-1">·</span>
+              }
+              <span>{{ ctx.institucion }}</span>
+            </div>
+          </div>
+          <span class="w-px h-9 bg-indigo-100 shrink-0 hidden sm:block" aria-hidden="true"></span>
+          <div class="min-w-0 max-w-[9rem] sm:max-w-[12rem] shrink-0">
+            <div class="text-[10px] font-semibold uppercase tracking-wide text-indigo-400/90 leading-none mb-0.5">
+              Sede
+            </div>
+            <div class="text-xs sm:text-sm font-medium text-gray-700 truncate flex items-center gap-1">
+              <span class="icon icon-sm text-gray-400 shrink-0 hidden sm:inline">business</span>
+              {{ ctx.sede }}
+            </div>
+          </div>
+        </div>
       }
       <div class="flex items-center gap-1">
-        <button class="btn-icon" title="Buscar"><span class="icon">search</span></button>
+        @if (auth.isSiagie()) {
+          <button type="button" class="btn-icon" title="Buscar institución" (click)="onGlobalSearchClick()">
+            <span class="icon">search</span>
+          </button>
+        }
         <!-- Notificaciones -->
         <div class="relative">
           <button class="btn-icon relative" (click)="notifOpen.set(!notifOpen())" title="Notificaciones">
@@ -143,7 +176,7 @@ import {
             <div class="dropdown-menu dropdown-menu-right w-80">
               <div class="px-4 py-3 border-b border-gray-100 font-semibold text-gray-800 text-sm">Notificaciones</div>
               @for (n of notifications; track n.id) {
-                <div class="dropdown-item !items-start !py-3">
+                <a class="dropdown-item !items-start !py-3" [routerLink]="n.route" (click)="notifOpen.set(false)">
                   <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" [class]="n.iconBg">
                     <span class="icon icon-sm text-white">{{ n.icon }}</span>
                   </div>
@@ -151,7 +184,7 @@ import {
                     <div class="text-sm font-medium text-gray-800">{{ n.title }}</div>
                     <div class="text-xs text-gray-500">{{ n.time }}</div>
                   </div>
-                </div>
+                </a>
               }
               <div class="px-4 py-2 border-t border-gray-100 text-center">
                 <a
@@ -243,11 +276,17 @@ export class HeaderComponent implements OnInit {
     return `${visibles} de ${total}`;
   });
   notifications = [
-    { id: 1, title: 'Nuevo pago registrado', time: 'Hace 5 min', icon: 'payments', iconBg: 'bg-green-500' },
-    { id: 2, title: '3 solicitudes de matricula pendientes', time: 'Hace 1 hora', icon: 'assignment', iconBg: 'bg-blue-500' },
-    { id: 3, title: 'Alerta: 5 estudiantes con inasistencia', time: 'Hace 2 horas', icon: 'warning', iconBg: 'bg-orange-500' },
+    { id: 1, title: 'Pagos registrados', time: 'Tesorería', icon: 'payments', iconBg: 'bg-green-500', route: '/tesoreria/pagos' },
+    { id: 2, title: 'Solicitudes de matrícula', time: 'Matrícula', icon: 'assignment', iconBg: 'bg-blue-500', route: '/matricula/matriculados' },
+    { id: 3, title: 'Inasistencias', time: 'Asistencia', icon: 'warning', iconBg: 'bg-orange-500', route: '/asistencia/registro' },
   ];
   ngOnInit(): void {
+    if (!this.auth.isSiagie() && this.auth.isAuthenticated()) {
+      const u = this.auth.currentUser();
+      if (u && !u.institutionNombre && !u.sedeNombre) {
+        this.auth.syncSessionFromServer().subscribe();
+      }
+    }
     if (!this.auth.isSiagie()) return;
     this.directorio.instituciones().subscribe({
       next: (list) => {
@@ -279,6 +318,29 @@ export class HeaderComponent implements OnInit {
     if (best?.alumnos > 0) {
       this.tenant.setActiveInstitutionId(best.id, { label: this.institutionLabel(best) });
     }
+  }
+
+  onGlobalSearchClick(): void {
+    if (!this.auth.isSiagie()) return;
+    this.notifOpen.set(false);
+    this.userOpen.set(false);
+    this.layout.requestFocusMainSearch();
+    queueMicrotask(() => {
+      if (this.focusPageSearchInput()) return;
+      if (!this.ieOpen()) {
+        this.ieOpen.set(true);
+      }
+      this.ieSearchInput()?.nativeElement.focus();
+    });
+  }
+
+  /** Enfoca el buscador principal de la pantalla actual (p. ej. reporte UGEL/DRE). */
+  private focusPageSearchInput(): boolean {
+    const el = document.getElementById('page-search-input') as HTMLInputElement | null;
+    if (!el || el.disabled) return false;
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    el.focus();
+    return true;
   }
 
   toggleIePanel(): void {

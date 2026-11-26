@@ -1,11 +1,12 @@
 import { Injectable, inject, signal, computed, effect } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { catchError, tap } from 'rxjs/operators';
-import { of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { environment } from '@environments/environment';
 import { ApiAnnouncement } from '../../../core/api/api.models';
 import { displayToIso, isoToDisplay } from '../../../core/api/date.util';
 import { AuthService } from '../../../core/auth/services/auth.service';
+import { TenantContextService } from '../../../core/tenant/tenant-context.service';
 
 export type AudienceCom = 'padre' | 'estudiante' | 'docente';
 
@@ -49,6 +50,7 @@ function fromApi(item: ApiAnnouncement): Comunicado {
 export class ComunicadosService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly tenant = inject(TenantContextService);
   private readonly base = `${environment.apiUrl}/announcements`;
 
   comunicados = signal<Comunicado[]>([]);
@@ -95,16 +97,33 @@ export class ComunicadosService {
   );
 
   private lastLoadedUserId: string | null = null;
+  private lastTenantToken = -1;
 
   constructor() {
     effect(() => {
       const userId = this.auth.currentUser()?.id;
+      const tenantToken = this.tenant.changeToken();
       this.syncLeidosFromStorage();
-      if (userId && this.auth.isAuthenticated() && this.lastLoadedUserId !== userId) {
+      if (!userId) {
+        this.lastLoadedUserId = null;
+        this.lastTenantToken = tenantToken;
+        this.comunicados.set([]);
+        return;
+      }
+      if (!this.auth.isAuthenticated()) return;
+      if (this.tenant.requiresSelection()) {
+        this.comunicados.set([]);
         this.lastLoadedUserId = userId;
+        this.lastTenantToken = tenantToken;
+        return;
+      }
+      const debeRecargar =
+        this.lastLoadedUserId !== userId || this.lastTenantToken !== tenantToken;
+      if (debeRecargar) {
+        this.lastLoadedUserId = userId;
+        this.lastTenantToken = tenantToken;
         this.load();
       }
-      if (!userId) this.lastLoadedUserId = null;
     });
   }
 
@@ -160,6 +179,10 @@ export class ComunicadosService {
 
   load(): void {
     if (!this.auth.isAuthenticated()) return;
+    if (this.tenant.requiresSelection()) {
+      this.comunicados.set([]);
+      return;
+    }
     this.loading.set(true);
     this.http.get<ApiAnnouncement[]>(this.base).pipe(
       tap(items => {
@@ -214,9 +237,10 @@ export class ComunicadosService {
     ).subscribe();
   }
 
-  eliminar(id: number) {
-    this.http.delete(`${this.base}/${id}`).pipe(
+  eliminar(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/${id}`).pipe(
       tap(() => this.comunicados.update(list => list.filter(c => c.id !== id))),
-    ).subscribe();
+      catchError((err) => throwError(() => err)),
+    );
   }
 }

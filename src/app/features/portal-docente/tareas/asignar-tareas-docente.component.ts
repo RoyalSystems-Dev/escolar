@@ -13,6 +13,7 @@ import {
   RecursoItem,
   RecursoPayload,
   RecursoTipo,
+  RecursoUpdatePayload,
   resourceFileUrl,
   tipoRecursoBadge,
   tipoRecursoEmoji,
@@ -188,7 +189,11 @@ import {
           </div>
           <div>
             <label class="form-label">Fecha de entrega <span class="text-red-400">*</span></label>
-            <input type="date" class="form-input mt-1" [(ngModel)]="fechaEntregaVal" (ngModelChange)="fechaEntrega.set($event)">
+            <input type="date" class="form-input mt-1" [attr.min]="editId() ? null : hoy"
+              [(ngModel)]="fechaEntregaVal" (ngModelChange)="fechaEntrega.set($event)">
+            @if (fechaEntregaPasada()) {
+              <p class="text-xs text-red-600 mt-1">La fecha de entrega no puede ser anterior a hoy.</p>
+            }
           </div>
         </div>
         <div>
@@ -255,6 +260,7 @@ export class AsignarTareasDocenteComponent implements OnInit {
   readonly fechaEntrega = signal('');
   readonly archivoNombre = signal('');
   readonly visible = signal(true);
+  readonly hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
 
   tituloVal = '';
   descripcionVal = '';
@@ -292,8 +298,14 @@ export class AsignarTareasDocenteComponent implements OnInit {
     ];
   });
 
+  readonly fechaEntregaPasada = computed(() => {
+    if (this.editId()) return false;
+    const fecha = this.fechaEntrega();
+    return !!fecha && fecha < this.hoy;
+  });
+
   readonly puedeGuardar = computed(() =>
-    !!this.cursoClave() && !!this.titulo().trim() && !!this.fechaEntrega(),
+    !!this.cursoClave() && !!this.titulo().trim() && !!this.fechaEntrega() && !this.fechaEntregaPasada(),
   );
 
   ngOnInit(): void {
@@ -406,7 +418,22 @@ export class AsignarTareasDocenteComponent implements OnInit {
     const curso = this.cursosSalon().find((c) => c.clave === this.cursoClave());
     if (!salon || !curso) return;
 
-    const buildPayload = (fileMeta?: {
+    const fileFields = (fileMeta?: {
+      url: string;
+      nombreArchivo: string;
+      mimeType: string;
+      tamanoBytes: number;
+    }) => ({
+      fechaPublicacion: this.fechaPubl(),
+      fechaEntrega: this.fechaEntrega(),
+      url: fileMeta?.url ?? this.archivoUrl,
+      nombreArchivo: fileMeta?.nombreArchivo ?? this.archivoNombre(),
+      mimeType: fileMeta?.mimeType ?? this.archivoMime,
+      tamanoBytes: fileMeta?.tamanoBytes ?? this.archivoTamano,
+      visible: this.visible(),
+    });
+
+    const buildCreatePayload = (fileMeta?: {
       url: string;
       nombreArchivo: string;
       mimeType: string;
@@ -421,13 +448,19 @@ export class AsignarTareasDocenteComponent implements OnInit {
       grado: salon.grado,
       seccion: salon.seccion,
       docente: this.docenteNombre(),
-      fechaPublicacion: this.fechaPubl(),
-      fechaEntrega: this.fechaEntrega(),
-      url: fileMeta?.url ?? this.archivoUrl,
-      nombreArchivo: fileMeta?.nombreArchivo ?? this.archivoNombre(),
-      mimeType: fileMeta?.mimeType ?? this.archivoMime,
-      tamanoBytes: fileMeta?.tamanoBytes ?? this.archivoTamano,
-      visible: this.visible(),
+      ...fileFields(fileMeta),
+    });
+
+    const buildUpdatePayload = (fileMeta?: {
+      url: string;
+      nombreArchivo: string;
+      mimeType: string;
+      tamanoBytes: number;
+    }): RecursoUpdatePayload => ({
+      titulo: this.titulo().trim(),
+      descripcion: this.descripcion().trim(),
+      tipo: this.tipo(),
+      ...fileFields(fileMeta),
     });
 
     const id = this.editId();
@@ -440,14 +473,15 @@ export class AsignarTareasDocenteComponent implements OnInit {
             seccion: salon.seccion,
           })
           .pipe(
-            switchMap((uploaded) => {
-              const payload = buildPayload(uploaded);
-              return id ? this.svc.update(id, payload) : this.svc.create(payload);
-            }),
+            switchMap((uploaded) =>
+              id
+                ? this.svc.update(id, buildUpdatePayload(uploaded))
+                : this.svc.create(buildCreatePayload(uploaded)),
+            ),
           )
       : id
-        ? this.svc.update(id, buildPayload())
-        : this.svc.create(buildPayload());
+        ? this.svc.update(id, buildUpdatePayload())
+        : this.svc.create(buildCreatePayload());
 
     uploadAndSave.subscribe({
       next: (saved) => {
@@ -457,7 +491,12 @@ export class AsignarTareasDocenteComponent implements OnInit {
           this.mostrarToast('Tarea actualizada', 'ok');
         } else {
           this.tareas.update((list) => [enriched, ...list]);
-          this.mostrarToast('Tarea publicada · los alumnos ya pueden verla', 'ok');
+          this.mostrarToast(
+            this.visible()
+              ? 'Tarea publicada. Los alumnos ya pueden verla.'
+              : 'Tarea guardada. No está visible para los alumnos.',
+            'ok',
+          );
         }
         this.cerrarModal();
       },

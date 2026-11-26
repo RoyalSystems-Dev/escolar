@@ -56,7 +56,11 @@ export class AsistenciaEstudianteService {
 
     request$
       .pipe(
-        map(items => items.map(item => this.mapRegistro(item))),
+        map(items =>
+          items
+            .map(item => this.mapRegistro(item))
+            .filter(item => this.esDiaLectivoVisible(item.fecha)),
+        ),
         tap(registros => this._registros.set(registros)),
         catchError(() => {
           this._registros.set([]);
@@ -167,6 +171,22 @@ export class AsistenciaEstudianteService {
 
   formatMes(mesISO: string): string {
     return format(parseISO(`${mesISO}-01`), 'MMMM yyyy', { locale: es });
+  }
+
+  /** El portal no muestra un día que todavía no ocurre ni un domingo o sábado. */
+  private esDiaLectivoVisible(fecha: string): boolean {
+    const iso = fecha.slice(0, 10);
+    if (iso > this.hoyIso()) return false;
+    const [y, m, d] = iso.split('-').map(Number);
+    const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    return dow >= 1 && dow <= 5;
+  }
+
+  private hoyIso(): string {
+    const now = new Date();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${m}-${d}`;
   }
 
   private mapRegistro(r: ApiAttendance): RegistroAsistenciaAlumno {

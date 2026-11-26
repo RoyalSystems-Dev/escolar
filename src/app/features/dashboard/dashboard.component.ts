@@ -13,9 +13,6 @@ interface StatCard {
   icon: string;
   color: string;
 }
-interface RecentActivity {
-  type: string; description: string; user: string; time: string; icon: string; color: string;
-}
 
 @Component({
   selector: 'app-dashboard',
@@ -81,32 +78,13 @@ interface RecentActivity {
         <!-- Rendimiento académico por grado -->
         <div class="card p-6 lg:col-span-2">
           <div class="flex items-center justify-between mb-5">
-            <h3 class="font-semibold text-gray-800">Rendimiento Académico por Grado</h3>
-            <span class="badge badge-info">Bimestre 2</span>
+            <h3 class="font-semibold text-gray-800">Rendimiento académico</h3>
+            <a routerLink="/evaluacion/notas" class="text-xs text-indigo-600 hover:underline">Ver registro</a>
           </div>
-          <div class="space-y-3">
-            @for (grado of rendimiento; track grado.nombre) {
-              <div>
-                <div class="flex items-center justify-between mb-1">
-                  <span class="text-sm text-gray-600">{{ grado.nombre }}</span>
-                  <div class="flex gap-3 text-xs">
-                    <span class="text-green-600 font-medium">{{ grado.aprobados }}% aprobados</span>
-                    <span class="text-red-500">{{ grado.desaprobados }}% desap.</span>
-                  </div>
-                </div>
-                <div class="flex gap-1 h-5 rounded-full overflow-hidden bg-gray-100">
-                  <div class="bg-green-400 transition-all duration-700" [style.width.%]="grado.aprobados"></div>
-                  <div class="bg-yellow-400 transition-all duration-700" [style.width.%]="grado.proceso"></div>
-                  <div class="bg-red-400 transition-all duration-700" [style.width.%]="grado.desaprobados"></div>
-                </div>
-              </div>
-            }
-          </div>
-          <div class="flex gap-4 mt-4 text-xs text-gray-500">
-            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-green-400 inline-block"></span> Aprobados</span>
-            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-yellow-400 inline-block"></span> En Proceso</span>
-            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm bg-red-400 inline-block"></span> Desaprobados</span>
-          </div>
+          <p class="text-sm text-gray-500">
+            El rendimiento por grado se consulta en Evaluación, con las notas del año
+            {{ svc.stats()?.anioEscolar ?? 'en curso' }}.
+          </p>
         </div>
 
         <!-- Asistencia hoy -->
@@ -122,33 +100,22 @@ interface RecentActivity {
               <svg viewBox="0 0 36 36" class="w-full h-full -rotate-90">
                 <circle cx="18" cy="18" r="15.9" fill="none" stroke="#e5e7eb" stroke-width="3"/>
                 <circle cx="18" cy="18" r="15.9" fill="none" stroke="#4ade80" stroke-width="3"
-                  stroke-dasharray="88, 100" stroke-linecap="round"/>
-                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#facc15" stroke-width="3"
-                  stroke-dasharray="5, 100" stroke-dashoffset="-88" stroke-linecap="round"/>
-                <circle cx="18" cy="18" r="15.9" fill="none" stroke="#f87171" stroke-width="3"
-                  stroke-dasharray="7, 100" stroke-dashoffset="-93" stroke-linecap="round"/>
+                  [attr.stroke-dasharray]="asistenciaPct() + ', 100'" stroke-linecap="round"/>
               </svg>
               <div class="absolute inset-0 flex flex-col items-center justify-center">
-                <span class="text-2xl font-bold text-gray-800">88%</span>
+                <span class="text-2xl font-bold text-gray-800">{{ asistenciaPct() }}%</span>
                 <span class="text-xs text-gray-500">asistencia</span>
               </div>
             </div>
           </div>
 
-          <div class="space-y-2">
-            @for (item of asistenciaData; track item.label) {
-              <div class="flex items-center justify-between text-sm">
-                <div class="flex items-center gap-2">
-                  <span class="w-3 h-3 rounded-full" [ngClass]="item.color"></span>
-                  <span class="text-gray-600">{{ item.label }}</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span class="font-semibold text-gray-800">{{ item.count }}</span>
-                  <span class="text-gray-400 text-xs">{{ item.pct }}</span>
-                </div>
-              </div>
+          <p class="text-sm text-gray-500 text-center">
+            @if (svc.stats()?.totalRegistrosAsistencia) {
+              {{ svc.stats()!.totalRegistrosAsistencia }} registros en {{ svc.stats()!.anioEscolar }}
+            } @else {
+              Sin registros de asistencia en el año en curso
             }
-          </div>
+          </p>
         </div>
       </div>
 
@@ -161,16 +128,17 @@ interface RecentActivity {
             <h3 class="font-semibold text-gray-800">Estado Financiero</h3>
             <a routerLink="/reportes/tesoreria" class="text-xs text-indigo-600 hover:underline">Detalle</a>
           </div>
-          <div class="space-y-4">
-            @for (item of finanzas; track item.label) {
-              <div>
-                <div class="flex items-center justify-between mb-1">
-                  <span class="text-sm text-gray-600">{{ item.label }}</span>
-                  <span class="text-sm font-semibold" [ngClass]="item.valueColor">{{ item.value }}</span>
-                </div>
-                <div class="progress"><div class="progress-bar bg-indigo-500" [style.width]="item.pct + '%'"></div></div>
-              </div>
-            }
+          <div class="space-y-3">
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-gray-600">Pagos pendientes</span>
+              <span class="font-semibold text-red-600">
+                S/ {{ (svc.stats()?.pagosPendientes ?? 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+              </span>
+            </div>
+            <div class="flex items-center justify-between text-sm">
+              <span class="text-gray-600">Familias con deuda</span>
+              <span class="font-semibold text-gray-800">{{ svc.stats()?.familiasConDeuda ?? 0 }}</span>
+            </div>
           </div>
         </div>
 
@@ -207,20 +175,11 @@ interface RecentActivity {
 
         <!-- Actividad reciente -->
         <div class="card p-6">
-          <h3 class="font-semibold text-gray-800 mb-5">Actividad Reciente</h3>
-          <div class="space-y-3">
-            @for (act of recentActivity; track act.time) {
-              <div class="flex items-start gap-3">
-                <div class="w-8 h-8 rounded-full flex items-center justify-center shrink-0" [ngClass]="act.color">
-                  <span class="icon text-white text-sm">{{ act.icon }}</span>
-                </div>
-                <div class="flex-1 min-w-0">
-                  <p class="text-sm text-gray-700 leading-tight">{{ act.description }}</p>
-                  <p class="text-xs text-gray-400 mt-0.5">{{ act.user }} · {{ act.time }}</p>
-                </div>
-              </div>
-            }
-          </div>
+          <h3 class="font-semibold text-gray-800 mb-5">Actividad reciente</h3>
+          <p class="text-sm text-gray-500">
+            Los movimientos de matrícula, pagos y asistencia se consultan en cada módulo.
+            Este panel ya no muestra ejemplos fijos.
+          </p>
         </div>
       </div>
 
@@ -254,6 +213,7 @@ export class DashboardComponent implements OnInit {
   readonly error = signal('');
 
   readonly vacantesDisponibles = computed(() => this.svc.stats()?.vacantesDisponibles ?? []);
+  readonly asistenciaPct = computed(() => this.svc.stats()?.asistenciaPromedio ?? 0);
 
   readonly statsCards = computed((): StatCard[] => {
     const s = this.svc.stats();
@@ -318,35 +278,6 @@ export class DashboardComponent implements OnInit {
   today(): string {
     return new Intl.DateTimeFormat('es-PE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date());
   }
-
-  rendimiento = [
-    { nombre: '1A Primaria',    aprobados: 92, proceso: 5, desaprobados: 3  },
-    { nombre: '3A Primaria',    aprobados: 85, proceso: 9, desaprobados: 6  },
-    { nombre: '6A Primaria',    aprobados: 78, proceso: 12,desaprobados: 10 },
-    { nombre: '1A Secundaria',  aprobados: 71, proceso: 15,desaprobados: 14 },
-    { nombre: '3A Secundaria',  aprobados: 76, proceso: 13,desaprobados: 11 },
-    { nombre: '5A Secundaria',  aprobados: 83, proceso: 10,desaprobados: 7  },
-  ];
-
-  asistenciaData = [
-    { label: 'Presentes',     count: 1098, pct: '88%',  color: 'bg-green-400'  },
-    { label: 'Tardanzas',     count: 62,   pct: '5%',   color: 'bg-yellow-400' },
-    { label: 'Faltas',        count: 88,   pct: '7%',   color: 'bg-red-400'    },
-  ];
-
-  finanzas = [
-    { label: 'Recaudado (Jun)',  value: 'S/ 48,200', pct: 74, valueColor: 'text-green-600',  matColor: 'primary' as const },
-    { label: 'Pendiente',        value: 'S/ 12,450', pct: 20, valueColor: 'text-red-600',    matColor: 'warn'    as const },
-    { label: 'Meta mensual',     value: 'S/ 65,000', pct: 100,valueColor: 'text-gray-700',   matColor: 'accent'  as const },
-  ];
-
-  recentActivity: RecentActivity[] = [
-    { type: 'matricula',   description: 'Matrícula registrada para García López, Juan',     user: 'Secretaría', time: 'Hace 15 min', icon: 'how_to_reg', color: 'bg-blue-500'   },
-    { type: 'pago',        description: 'Pago de pensión S/. 350 - Familia Quispe',         user: 'Tesorería',  time: 'Hace 32 min', icon: 'payment',    color: 'bg-green-500'  },
-    { type: 'asistencia',  description: 'Asistencia registrada para 3A Secundaria',        user: 'Prof. Ruiz', time: 'Hace 1 hora', icon: 'fact_check', color: 'bg-purple-500' },
-    { type: 'comunicado',  description: 'Nuevo comunicado enviado a padres de 5A grado',    user: 'Dirección',  time: 'Hace 2 horas',icon: 'campaign',   color: 'bg-orange-500' },
-    { type: 'nota',        description: '45 notas registradas — Matemática 4B',            user: 'Prof. Vega', time: 'Ayer',        icon: 'grading',    color: 'bg-indigo-500' },
-  ];
 
   accesosRapidos = [
     { label: 'Matrícula',       route: '/matricula/nueva',         icon: 'person_add',       color: 'bg-indigo-500'  },

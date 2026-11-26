@@ -6,8 +6,10 @@ export type MainTab = 'curriculas' | 'areas' | 'competencias' | 'malla' | 'confi
 
 export interface Curricula {
   id: number;
+  institutionId?: number;
   anio: number;
   nivel: NivelCurricula;
+  seccion: string;
   estado: EstadoCurr;
   version: string;
   tipoEscala: TipoEscala;
@@ -105,6 +107,7 @@ export interface CurriculaDetail extends Curricula {
 export interface CreateCurriculaPayload {
   anio: number;
   nivel: NivelCurricula;
+  seccion?: string;
   tipoEscala: TipoEscala;
   tipoPeriodo: TipoPeriodo;
 }
@@ -113,6 +116,7 @@ export interface UpdateCurriculaPayload {
   version?: string;
   tipoEscala?: TipoEscala;
   tipoPeriodo?: TipoPeriodo;
+  seccion?: string;
 }
 
 export interface CreateAreaPayload {
@@ -147,4 +151,15 @@ export interface UpdateCursoPayload {
   grados?: string[];
   horasSemanales?: number;
   activo?: boolean;
+}
+
+export interface CreateCompetenciaPayload {
+  cursoId: number;
+  nombre: string;
+}
+
+export interface CreateCapacidadPayload {
+  competenciaId: number;
+  nombre: string;
+  orden?: number;
 }

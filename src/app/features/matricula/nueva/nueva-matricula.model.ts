@@ -64,7 +64,7 @@ export interface NuevaMatriculaPayload {
   tipoDocumento: TipoDocumentoIdentidad;
   dni: string;
   email: string;
-  fechaNac?: string;
+  fechaNac: string;
   sexo?: 'M' | 'F';
   direccion?: string;
   distrito?: string;
@@ -157,7 +157,7 @@ export function validarNombrePersona(
 }
 
 export function validarFechaNacimiento(fecha: string): string | null {
-  if (!fecha.trim()) return null;
+  if (!fecha.trim()) return 'Ingresa la fecha de nacimiento.';
   const d = new Date(`${fecha}T00:00:00`);
   if (Number.isNaN(d.getTime())) return 'La fecha de nacimiento no es válida.';
   const hoy = new Date();
@@ -217,7 +217,10 @@ export function validarEstudianteCampos(
   return errors;
 }
 
-export function validarApoderadosCampos(apoderados: ApoderadoForm[]): ErroresCampoMatricula {
+export function validarApoderadosCampos(
+  apoderados: ApoderadoForm[],
+  estudiante?: { tipoDocumento: string; dni: string },
+): ErroresCampoMatricula {
   const errors: ErroresCampoMatricula = {};
   const principal = apoderados.find((ap) => ap.esPrincipal);
 
@@ -247,6 +250,17 @@ export function validarApoderadosCampos(apoderados: ApoderadoForm[]): ErroresCam
     if (obligatorio || ap.dni.trim()) {
       const docErr = validarNumeroDocumento(ap.tipoDocumento, ap.dni);
       if (docErr) errors[`${prefix}-dni`] = docErr;
+    }
+
+    const docEstudiante = estudiante?.dni?.trim() ?? '';
+    if (
+      docEstudiante &&
+      ap.dni.trim() &&
+      ap.tipoDocumento === estudiante?.tipoDocumento &&
+      ap.dni.trim() === docEstudiante &&
+      !errors[`${prefix}-dni`]
+    ) {
+      errors[`${prefix}-dni`] = 'El apoderado no puede tener el mismo documento que el estudiante.';
     }
 
     const celErr = validarCelular(ap.celular, esPrincipal);
@@ -354,7 +368,7 @@ export function buildNuevaMatriculaPayload(form: NuevaMatriculaForm): NuevaMatri
     tipoDocumento: form.tipoDocumento,
     dni: form.dni.trim(),
     email: buildEstudianteEmail(form.nombres, apellidos, form.dni),
-    fechaNac: form.fechaNac || undefined,
+    fechaNac: form.fechaNac.trim(),
     sexo: (form.sexo === 'F' ? 'F' : form.sexo === 'M' ? 'M' : undefined),
     direccion: form.direccion.trim() || undefined,
     distrito: form.distrito.trim() || undefined,

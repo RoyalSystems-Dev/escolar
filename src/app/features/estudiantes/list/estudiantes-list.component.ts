@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/auth/services/auth.service';
 import { LayoutService } from '../../../core/layout/services/layout.service';
 import {
@@ -43,6 +43,12 @@ import { EstudiantesListTableComponent } from './estudiantes-list-table.componen
           }
           @if (loadError()) {
             <p class="text-xs text-red-500 mt-1">{{ loadError() }}</p>
+          }
+          @if (expedienteLinkError()) {
+            <p class="text-xs text-red-500 mt-1">{{ expedienteLinkError() }}</p>
+          }
+          @if (avisoGuardado()) {
+            <p class="text-sm text-emerald-700 mt-2">{{ avisoGuardado() }}</p>
           }
           @if (tenant.requiresSelection()) {
             <p class="text-xs text-amber-600 mt-1">Seleccione una institución educativa en el encabezado para ver el padrón.</p>
@@ -148,10 +154,13 @@ import { EstudiantesListTableComponent } from './estudiantes-list-table.componen
       <!-- Filtros -->
       <div class="card p-4">
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div class="relative lg:col-span-2">
-            <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">search</span>
-            <input class="form-input pl-10 bg-gray-50" type="text" placeholder="Buscar por nombre, DNI o codigo..."
+          <div class="input-search-wrap lg:col-span-2">
+            <input class="form-input bg-gray-50" type="text" placeholder="Buscar por nombre, DNI o codigo..."
+              autocomplete="off"
               [ngModel]="filtroQ()" (ngModelChange)="filtroQ.set($event); onFiltroChange()">
+            <span class="input-search-wrap__icon" aria-hidden="true">
+              <span class="icon icon-sm">search</span>
+            </span>
           </div>
           <div class="relative">
             <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">school</span>
@@ -1074,6 +1083,7 @@ import { EstudiantesListTableComponent } from './estudiantes-list-table.componen
 export class EstudiantesListComponent implements OnInit {
   private readonly layout = inject(LayoutService);
   private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
   readonly tenant = inject(TenantContextService);
   private readonly expedientesSvc = inject(ExpedientesService);
   private readonly auditoriaSvc = inject(EstudianteAuditoriaService);
@@ -1091,6 +1101,8 @@ export class EstudiantesListComponent implements OnInit {
   readonly loading = this.expedientesSvc.loading;
   readonly loadError = this.expedientesSvc.error;
   readonly exportando = signal(false);
+  readonly expedienteLinkError = signal('');
+  readonly avisoGuardado = signal('');
 
   drawerForm     = signal(false);
   drawerExp      = signal(false);
@@ -1191,6 +1203,22 @@ export class EstudiantesListComponent implements OnInit {
     } else {
       this.recargarPagina();
     }
+    this.route.queryParamMap.subscribe((params) => {
+      const sid = params.get('studentId');
+      if (!sid) {
+        this.expedienteLinkError.set('');
+        return;
+      }
+      const id = Number(sid);
+      if (!Number.isFinite(id) || id <= 0) return;
+      if (this.tenant.requiresSelection()) {
+        this.expedienteLinkError.set(
+          'Seleccione una institución educativa en el encabezado para abrir el expediente.',
+        );
+        return;
+      }
+      this.abrirExpedientePorId(id);
+    });
     markTenantReloadReady(this._tenantReloadReady);
   }
 
@@ -1461,6 +1489,7 @@ export class EstudiantesListComponent implements OnInit {
 
     req.subscribe({
       next: () => {
+        this.avisoGuardado.set(isNew ? 'Estudiante registrado.' : 'Expediente actualizado.');
         this.drawerForm.set(false);
         this.errorForm = '';
         this.resetValidacionForm();
@@ -1709,11 +1738,21 @@ export class EstudiantesListComponent implements OnInit {
   }
 
   abrirExpediente(e: Estudiante): void {
-    this.expedientesSvc.loadFull(e.id).subscribe({
+    this.abrirExpedientePorId(e.id);
+  }
+
+  private abrirExpedientePorId(id: number): void {
+    this.expedienteLinkError.set('');
+    this.expedientesSvc.loadFull(id).subscribe({
       next: (fresh) => {
         this._expActivo.set({ ...fresh });
         this.tabExp.set('personal');
         this.drawerExp.set(true);
+      },
+      error: () => {
+        this.expedienteLinkError.set(
+          'No se pudo cargar el expediente de ese alumno. Verifique la IE activa o ábralo desde la tabla con el icono de ver.',
+        );
       },
     });
   }

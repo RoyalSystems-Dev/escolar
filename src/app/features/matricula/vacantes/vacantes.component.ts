@@ -49,8 +49,8 @@ interface NivelGroup  { nivel: Nivel; icon: string; gradoGroups: GradoGroup[]; t
       <button class="btn btn-secondary text-sm" (click)="cargarVacantes()" [disabled]="cargando()">
         <span class="icon icon-sm">refresh</span> Actualizar
       </button>
-      <button class="btn btn-secondary text-sm" (click)="showToast('Exportando reporte de vacantes...','info')">
-        <span class="icon icon-sm">download</span> Exportar
+      <button class="btn btn-secondary text-sm" (click)="exportarCsv()" [disabled]="exportando() || cargando() || tenant.requiresSelection()">
+        <span class="icon icon-sm">download</span> {{ exportando() ? 'Exportando…' : 'Exportar' }}
       </button>
     </div>
   </div>
@@ -74,7 +74,12 @@ interface NivelGroup  { nivel: Nivel; icon: string; gradoGroups: GradoGroup[]; t
       <div>
         <p class="text-xs text-gray-400 font-medium">Plazas Ocupadas</p>
         <p class="text-2xl font-bold text-blue-700">{{ totalOcupadas() }}</p>
-        <p class="text-[10px] text-gray-400">{{ pctGlobal() }}% ocupación</p>
+        <p class="text-[10px] text-gray-400">
+          {{ pctGlobal() }}% ocupación
+          @if (excesoSobreAforo() > 0) {
+            · <span class="text-amber-700">{{ excesoSobreAforo() }} sobre aforo</span>
+          }
+        </p>
       </div>
     </div>
     <div class="card p-4 flex items-center gap-3">
@@ -84,7 +89,9 @@ interface NivelGroup  { nivel: Nivel; icon: string; gradoGroups: GradoGroup[]; t
       <div>
         <p class="text-xs text-gray-400 font-medium">Plazas Disponibles</p>
         <p class="text-2xl font-bold text-green-700">{{ totalDisponibles() }}</p>
-        <p class="text-[10px] text-gray-400">En {{ seccionesDisp() }} secciones</p>
+        <p class="text-[10px] text-gray-400">
+          Capacidad {{ totalCapacidad() }} − {{ totalOcupadas() }} matriculados
+        </p>
       </div>
     </div>
     <div class="card p-4 flex items-center gap-3">
@@ -240,7 +247,7 @@ interface NivelGroup  { nivel: Nivel; icon: string; gradoGroups: GradoGroup[]; t
                                 </button>
                               }
                               <button class="btn-icon text-amber-500 hover:bg-amber-50" title="Editar capacidad"
-                                (click)="editandoId.set(vac.id); editCapVal = vac.capacidad">
+                                (click)="abrirEdicionCap(vac)">
                                 <span class="icon" style="font-size:15px">edit</span>
                               </button>
                               @if (!vac.esReservada) {
@@ -290,9 +297,16 @@ interface NivelGroup  { nivel: Nivel; icon: string; gradoGroups: GradoGroup[]; t
                               <div class="flex items-center gap-3">
                                 <span class="icon text-amber-500" style="font-size:16px">edit</span>
                                 <span class="text-xs font-semibold text-amber-700">Editar capacidad · {{ vac.grado }} {{ vac.nivel }} Secc. {{ vac.seccion }}</span>
-                                <input type="number" min="1" max="50"
+                                <input
+                                  type="text"
+                                  inputmode="numeric"
+                                  autocomplete="off"
+                                  maxlength="3"
                                   class="form-input w-24 text-center text-sm"
-                                  [(ngModel)]="editCapVal">
+                                  [value]="editCapVal > 0 ? editCapVal : ''"
+                                  (input)="onCapacidadInput($event, 'edit')"
+                                />
+                                <span class="text-xs text-gray-500">Máx. 100 alumnos</span>
                                 <button class="btn btn-primary text-xs py-1.5 px-3" (click)="guardarCap(vac.id)">Guardar</button>
                                 <button class="btn btn-secondary text-xs py-1.5 px-3" (click)="editandoId.set(null)">Cancelar</button>
                                 <span class="text-xs text-gray-400 ml-2">Actual: {{ vac.matriculados }} matriculados</span>
@@ -361,7 +375,15 @@ interface NivelGroup  { nivel: Nivel; icon: string; gradoGroups: GradoGroup[]; t
           </div>
           <div>
             <label class="form-label mb-1 block">Capacidad</label>
-            <input type="number" min="1" max="60" class="form-input w-full" [(ngModel)]="cfCapacidad">
+            <input
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="3"
+              class="form-input w-full"
+              [value]="cfCapacidad > 0 ? cfCapacidad : ''"
+              (input)="onCapacidadInput($event, 'cf')"
+            />
           </div>
           <div class="flex flex-col justify-end">
             <button class="btn btn-primary w-full" (click)="agregarVacante()" [disabled]="!cfNivel || !cfGrado">
@@ -404,14 +426,21 @@ interface NivelGroup  { nivel: Nivel; icon: string; gradoGroups: GradoGroup[]; t
                   <!-- Capacidad inline edit -->
                   <td class="text-center">
                     @if (editandoId() === vac.id) {
-                      <input type="number" min="1" class="w-16 border rounded px-2 py-1 text-sm text-center"
-                        [(ngModel)]="editCapVal"
+                      <input
+                        type="text"
+                        inputmode="numeric"
+                        autocomplete="off"
+                        maxlength="3"
+                        class="w-16 border rounded px-2 py-1 text-sm text-center"
+                        [value]="editCapVal > 0 ? editCapVal : ''"
+                        (input)="onCapacidadInput($event, 'edit')"
                         (keydown.enter)="guardarCap(vac.id)"
-                        (keydown.escape)="editandoId.set(null)">
+                        (keydown.escape)="editandoId.set(null)"
+                      />
                     } @else {
                       <span class="text-sm font-semibold text-gray-700 cursor-pointer hover:text-indigo-600 border-b border-dashed border-gray-300"
                         title="Clic para editar"
-                        (click)="editandoId.set(vac.id); editCapVal = vac.capacidad">
+                        (click)="abrirEdicionCap(vac)">
                         {{ vac.capacidad }}
                       </span>
                     }
@@ -435,7 +464,7 @@ interface NivelGroup  { nivel: Nivel; icon: string; gradoGroups: GradoGroup[]; t
                         </button>
                       } @else {
                         <button class="btn-icon text-amber-500 hover:bg-amber-50" title="Editar capacidad"
-                          (click)="editandoId.set(vac.id); editCapVal = vac.capacidad">
+                          (click)="abrirEdicionCap(vac)">
                           <span class="icon" style="font-size:15px">edit</span>
                         </button>
                         <button class="btn-icon text-rose-500 hover:bg-rose-50" title="Eliminar"
@@ -646,8 +675,16 @@ interface NivelGroup  { nivel: Nivel; icon: string; gradoGroups: GradoGroup[]; t
             <button class="btn-icon text-gray-500" (click)="dCapacidad = Math.max(1, dCapacidad - 5)">
               <span class="icon">remove</span>
             </button>
-            <input type="number" min="1" max="60" class="form-input w-24 text-center text-lg font-bold" [(ngModel)]="dCapacidad">
-            <button class="btn-icon text-gray-500" (click)="dCapacidad = Math.min(60, dCapacidad + 5)">
+            <input
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="3"
+              class="form-input w-24 text-center text-lg font-bold"
+              [value]="dCapacidad > 0 ? dCapacidad : ''"
+              (input)="onCapacidadInput($event, 'drawer')"
+            />
+            <button class="btn-icon text-gray-500" (click)="dCapacidad = Math.min(AFORO_MAX, dCapacidad + 5)">
               <span class="icon">add</span>
             </button>
           </div>
@@ -777,6 +814,7 @@ export class VacantesComponent implements OnInit {
   readonly tab          = signal<'general'|'config'|'espera'>('general');
   readonly _vacantes    = signal<Vacante[]>([]);
   readonly cargando     = signal(false);
+  readonly exportando   = signal(false);
   readonly cargandoEspera = signal(false);
   readonly anioEscolar  = signal(2026);
   readonly _espera      = signal<EsperaItem[]>([]);
@@ -800,7 +838,15 @@ export class VacantesComponent implements OnInit {
   // ── Computed - KPI ────────────────────────────────────────
   readonly totalCapacidad   = computed(() => this._vacantes().reduce((s,v) => s + v.capacidad, 0));
   readonly totalOcupadas    = computed(() => this._vacantes().reduce((s,v) => s + v.matriculados, 0));
-  readonly totalDisponibles = computed(() => this._vacantes().reduce((s,v) => s + v.disponibles, 0));
+  /** Aforo total − matriculados (coherente con la fórmula del encabezado). */
+  readonly totalDisponibles = computed(() => {
+    const libres = this.totalCapacidad() - this.totalOcupadas();
+    return Math.max(0, libres);
+  });
+  /** Matrículas que exceden el aforo de su sección (explica descuadre si se suman plazas por salón). */
+  readonly excesoSobreAforo = computed(() =>
+    this._vacantes().reduce((s, v) => s + Math.max(0, v.matriculados - v.capacidad), 0),
+  );
   readonly seccionesDisp    = computed(() => this._vacantes().filter(v => v.disponibles > 0).length);
   readonly seccionesLlenas  = computed(() => this._vacantes().filter(v => v.disponibles <= 0 && v.matriculados <= v.capacidad).length);
   readonly sobreocupadas    = computed(() => this._vacantes().filter(v => v.matriculados > v.capacidad).length);
@@ -898,6 +944,37 @@ export class VacantesComponent implements OnInit {
         );
       },
     });
+  }
+
+  exportarCsv(): void {
+    if (this.tenant.requiresSelection()) {
+      this.showToast('Seleccione una institución educativa en el encabezado.', 'error');
+      return;
+    }
+    const nivel = this.filtroNivel();
+    this.exportando.set(true);
+    this.salonesSvc
+      .exportVacanciesCsv({
+        anioEscolar: this.anioEscolar(),
+        nivel: nivel !== 'Todos' ? nivel : undefined,
+      })
+      .subscribe({
+        next: (blob) => {
+          const stamp = new Date().toISOString().slice(0, 10);
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `vacantes-${this.anioEscolar()}-${stamp}.csv`;
+          a.click();
+          URL.revokeObjectURL(url);
+          this.exportando.set(false);
+          this.showToast('Reporte de vacantes exportado', 'success');
+        },
+        error: (err) => {
+          this.exportando.set(false);
+          this.showToast(err.message || 'Error al exportar vacantes', 'error');
+        },
+      });
   }
 
   cargarVacantes(): void {
@@ -998,8 +1075,60 @@ export class VacantesComponent implements OnInit {
     this.showToast('Estado de reserva actualizado', 'success');
   }
 
+  /** Tope al tipear capacidad en vacantes. */
+  readonly AFORO_MAX = 100;
+
+  minCapacidad(v: Vacante): number {
+    return Math.max(1, v.matriculados);
+  }
+
+  /** Solo enteros; corrige el input en el acto (máx. 100). */
+  onCapacidadInput(event: Event, field: 'edit' | 'cf' | 'drawer'): void {
+    const el = event.target as HTMLInputElement;
+    const digits = el.value.replace(/\D/g, '').slice(0, 3);
+    if (!digits) {
+      el.value = '';
+      if (field === 'edit') this.editCapVal = 0;
+      else if (field === 'cf') this.cfCapacidad = 0;
+      else this.dCapacidad = 0;
+      return;
+    }
+    let n = parseInt(digits, 10);
+    if (n > this.AFORO_MAX) n = this.AFORO_MAX;
+    const shown = String(n);
+    if (el.value !== shown) el.value = shown;
+    if (field === 'edit') this.editCapVal = n;
+    else if (field === 'cf') this.cfCapacidad = n;
+    else this.dCapacidad = n;
+  }
+
+  restringirCapacidad(value: unknown): number {
+    const digits = String(value ?? '').replace(/\D/g, '').slice(0, 3);
+    if (!digits) return 0;
+    return Math.min(this.AFORO_MAX, parseInt(digits, 10));
+  }
+
+  abrirEdicionCap(vac: Vacante): void {
+    this.editandoId.set(vac.id);
+    this.editCapVal = this.restringirCapacidad(vac.capacidad) || this.minCapacidad(vac);
+  }
+
   guardarCap(id: number): void {
+    const vac = this._vacantes().find((v) => v.id === id);
+    if (!vac) return;
+    this.editCapVal = this.restringirCapacidad(this.editCapVal);
     if (this.editCapVal < 1) return;
+    if (this.editCapVal > this.AFORO_MAX) {
+      this.showToast('La capacidad no puede superar 100 alumnos.', 'error');
+      return;
+    }
+    if (this.editCapVal < vac.matriculados) {
+      this.showToast(
+        `La capacidad no puede ser menor que los ${vac.matriculados} matriculados actuales.`,
+        'error',
+      );
+      return;
+    }
     this.salonesSvc.updateAforo(id, this.editCapVal).subscribe({
       next: () => {
         this.editandoId.set(null);

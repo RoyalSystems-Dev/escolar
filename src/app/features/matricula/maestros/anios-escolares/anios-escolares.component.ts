@@ -19,7 +19,11 @@ import {
   MaestrosAniosEscolaresService,
   anioEscolarErrorMessage,
 } from './anios-escolares.service';
-import { validarAnioEscolarForm } from './anio-escolar-form.validation';
+import {
+  ANIO_ESCOLAR_MAX,
+  ANIO_ESCOLAR_MIN,
+  validarAnioEscolarForm,
+} from './anio-escolar-form.validation';
 import { MaestrosPeriodosAcademicosService } from '../periodos-academicos/periodos-academicos.service';
 
 @Component({
@@ -36,7 +40,8 @@ import { MaestrosPeriodosAcademicosService } from '../periodos-academicos/period
       </p>
       @if (context(); as ctx) {
         <p class="text-xs text-gray-500 mt-1">
-          IE {{ ctx.institucion.nombre }} · activo institucional {{ ctx.institucion.anioEscolarActivo }}
+          IE {{ ctx.institucion.nombre }} · año activo en Administración
+          <span class="font-semibold text-indigo-700">{{ ctx.institucion.anioEscolarActivo }}</span>
         </p>
       }
     </div>
@@ -53,12 +58,21 @@ import { MaestrosPeriodosAcademicosService } from '../periodos-academicos/period
     </div>
   }
 
+  <div class="rounded-xl bg-indigo-50 border border-indigo-100 px-4 py-3 text-sm text-indigo-900">
+    El año en vigencia se define en
+    <span class="font-medium">Administración → Institucional → Año escolar activo</span>
+    y en la pestaña Periodos académicos. Maestros refleja ese valor al cargar y al guardar la IE.
+  </div>
+
       @if (context()?.anioVigente; as vigente) {
     <div class="card p-4 bg-green-50 border border-green-100 flex flex-wrap items-center gap-3">
       <span class="icon text-green-600">event_available</span>
       <p class="text-sm text-green-900">
         Año vigente: <span class="font-semibold">{{ vigente.anio }}</span>
         ({{ vigente.fechaInicio }} – {{ vigente.fechaFin }}) · {{ vigente.tipoPeriodo }}
+        @if (context()?.institucion?.anioEscolarActivo !== vigente.anio) {
+          <span class="text-amber-700 ml-1">(se alineará con {{ context()?.institucion?.anioEscolarActivo }} al recargar)</span>
+        }
       </p>
     </div>
   }
@@ -73,7 +87,9 @@ import { MaestrosPeriodosAcademicosService } from '../periodos-academicos/period
         }
       </select>
     </div>
-    <p class="text-xs text-gray-400 ml-auto pb-2">{{ items().length }} registro(s)</p>
+    <p class="text-xs text-gray-400 ml-auto pb-2">
+      {{ items().length }} registro(s) · años {{ ANIO_ESCOLAR_MIN }}–{{ ANIO_ESCOLAR_MAX }}
+    </p>
   </div>
 
   @if (error()) {
@@ -312,7 +328,8 @@ import { MaestrosPeriodosAcademicosService } from '../periodos-academicos/period
       }
       <div>
         <label class="form-label" for="anioOrigenCopia">Año origen</label>
-        <input id="anioOrigenCopia" type="number" class="form-input" [(ngModel)]="copiaForm.anioOrigen" min="2000" />
+        <input id="anioOrigenCopia" type="number" class="form-input" [(ngModel)]="copiaForm.anioOrigen"
+               [min]="ANIO_ESCOLAR_MIN" [max]="ANIO_ESCOLAR_MAX" />
       </div>
       <fieldset class="space-y-2">
         <legend class="text-sm font-medium text-gray-700">Elementos a copiar</legend>
@@ -452,7 +469,8 @@ import { MaestrosPeriodosAcademicosService } from '../periodos-academicos/period
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label class="form-label" for="anioRegistro">Año lectivo</label>
-          <input id="anioRegistro" type="number" class="form-input" [(ngModel)]="form.anio" min="2000" />
+          <input id="anioRegistro" type="number" class="form-input" [(ngModel)]="form.anio"
+                 [min]="ANIO_ESCOLAR_MIN" [max]="ANIO_ESCOLAR_MAX" />
         </div>
         <div>
           <label class="form-label" for="tipoPeriodo">Tipo de periodos</label>
@@ -511,6 +529,8 @@ import { MaestrosPeriodosAcademicosService } from '../periodos-academicos/period
   `,
 })
 export class MaestrosAniosEscolaresComponent implements OnInit {
+  readonly ANIO_ESCOLAR_MIN = ANIO_ESCOLAR_MIN;
+  readonly ANIO_ESCOLAR_MAX = ANIO_ESCOLAR_MAX;
   readonly svc = inject(MaestrosAniosEscolaresService);
   private readonly periodosSvc = inject(MaestrosPeriodosAcademicosService);
   private readonly auth = inject(AuthService);

@@ -333,7 +333,7 @@ import {
   }
 
   @if (toast()) {
-    <div class="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-xl text-white text-sm"
+    <div class="fixed bottom-6 right-6 z-[120] px-4 py-3 rounded-xl shadow-xl text-white text-sm"
       [ngClass]="toast()!.type === 'success' ? 'bg-green-600' : 'bg-red-600'">
       {{ toast()!.msg }}
     </div>
@@ -428,16 +428,31 @@ export class MaestrosPeriodosAcademicosComponent implements OnInit {
   }
 
   etiquetaAnioCatalogo(a: AnioEscolarCatalogoItem): string {
-    return a.estado ? `${a.anio} · ${a.estado}` : String(a.anio);
+    const base = a.estado ? `${a.anio} · ${a.estado}` : String(a.anio);
+    return a.vigente ? `${base} · vigente` : base;
   }
 
   private aplicarFiltroAnioPorDefecto(items: AnioEscolarCatalogoItem[]): void {
     if (!items.length) return;
     const filtroNum = this.filtroAnio();
-    const vigente = items.find((a) => a.estado === 'activo') ?? items[0];
-    if (filtroNum <= 0 || !items.some((a) => a.anio === filtroNum)) {
-      this.filtroAnio.set(vigente.anio);
-    }
+    if (filtroNum > 0 && items.some((a) => a.anio === filtroNum)) return;
+
+    const vigente =
+      items.find((a) => a.vigente) ??
+      items.find((a) => this.hoyDentroDeAnioEscolar(a)) ??
+      items.find((a) => a.estado === 'activo') ??
+      items[0];
+    this.filtroAnio.set(vigente.anio);
+  }
+
+  private hoyDentroDeAnioEscolar(a: AnioEscolarCatalogoItem): boolean {
+    if (!a.fechaInicio || !a.fechaFin) return false;
+    const hoy = new Date();
+    const y = hoy.getFullYear();
+    const m = String(hoy.getMonth() + 1).padStart(2, '0');
+    const d = String(hoy.getDate()).padStart(2, '0');
+    const iso = `${y}-${m}-${d}`;
+    return iso >= a.fechaInicio && iso <= a.fechaFin;
   }
 
   private fusionarAniosDesdePeriodos(rows: PeriodoAcademicoItem[]): void {
@@ -669,14 +684,21 @@ export class MaestrosPeriodosAcademicosComponent implements OnInit {
         this.cerrarModal();
         this.cargar();
       },
-      error: (err) => this.mostrarToast(err.message, 'error'),
+      error: (err) => {
+        const msg = err?.message || 'No se pudo guardar el período.';
+        this.errorForm.set(msg);
+        this.mostrarToast(msg, 'error');
+      },
     });
   }
 
   marcarVigente(p: PeriodoAcademicoItem): void {
     this.svc.marcarActual(p.id).subscribe({
       next: () => {
-        this.mostrarToast(`"${p.nombre}" marcado como vigente`, 'success');
+        this.mostrarToast(
+          `"${p.nombre}" es el periodo vigente. Se sincronizó con Configuración institucional; la asistencia usa el periodo que corresponde a cada fecha del calendario.`,
+          'success',
+        );
         this.cargar();
       },
       error: (err) => this.mostrarToast(err.message, 'error'),

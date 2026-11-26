@@ -66,7 +66,7 @@ import {
       <label class="form-label">Nivel</label>
       <div class="relative mt-1">
         <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">school</span>
-        <select class="form-select pl-10 bg-gray-50 w-40" [(ngModel)]="filtroNivel" (ngModelChange)="cargar()">
+        <select class="form-select pl-10 bg-gray-50 w-40" [ngModel]="filtroNivel()" (ngModelChange)="filtroNivel.set($event)">
           <option value="">Todos</option>
           <option value="Inicial">Inicial</option>
           <option value="Primaria">Primaria</option>
@@ -89,7 +89,7 @@ import {
         <span class="icon animate-spin text-indigo-500">refresh</span>
         <p class="mt-2 text-sm">Cargando salones...</p>
       </div>
-    } @else if (!salones().length) {
+    } @else if (!salonesVisibles().length) {
       <div class="p-10 text-center">
         <p class="text-gray-500 mb-3">No hay registros en la tabla salones para este año.</p>
         <div class="flex flex-wrap justify-center gap-2">
@@ -111,7 +111,7 @@ import {
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100">
-            @for (s of salones(); track s.id) {
+            @for (s of salonesVisibles(); track s.id) {
               <tr class="hover:bg-gray-50/80">
                 <td class="px-4 py-3 font-medium text-gray-800">{{ s.nivel }}</td>
                 <td class="px-4 py-3 text-gray-700">{{ s.grado }}</td>
@@ -152,7 +152,7 @@ import {
   <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
     <div class="card p-4">
       <p class="text-xs text-gray-400">Salones</p>
-      <p class="text-2xl font-bold text-gray-900">{{ salones().length }}</p>
+      <p class="text-2xl font-bold text-gray-900">{{ salonesVisibles().length }}</p>
     </div>
     <div class="card p-4">
       <p class="text-xs text-gray-400">Aforo total</p>
@@ -164,7 +164,7 @@ import {
     </div>
     <div class="card p-4">
       <p class="text-xs text-gray-400">Continuidad</p>
-      <p class="text-2xl font-bold text-blue-600">{{ salones().length - countIngresantes() }}</p>
+      <p class="text-2xl font-bold text-blue-600">{{ salonesVisibles().length - countIngresantes() }}</p>
     </div>
   </div>
 
@@ -214,7 +214,7 @@ import {
           <label class="form-label">Grado <span class="text-red-400">*</span></label>
           <select class="form-input w-full" [ngClass]="claseCampo('grado')"
                   [(ngModel)]="formGradoNombre"
-                  (ngModelChange)="onCampoFormChange('grado')"
+                  (ngModelChange)="onGradoChange()"
                   (blur)="onCampoBlur('grado')"
                   [disabled]="!formNivel">
             <option value="">Seleccionar grado</option>
@@ -223,19 +223,29 @@ import {
             }
           </select>
           @if (campoError('grado'); as err) { <p class="form-error mt-1">{{ err }}</p> }
+          @if (formNivel && !gradosDisponibles().length) {
+            <p class="text-xs text-amber-700 mt-1">Este nivel no tiene grados configurados.</p>
+          }
         </div>
 
         <div>
           <label class="form-label">Sección <span class="text-red-400">*</span></label>
-          <input class="form-input w-full uppercase" maxlength="10" placeholder="Ej. A, B, C"
-                 [ngClass]="claseCampo('seccion')"
-                 [(ngModel)]="formSeccion"
-                 (ngModelChange)="onCampoFormChange('seccion')"
-                 (blur)="onCampoBlur('seccion')" />
+          <select class="form-input w-full" [ngClass]="claseCampo('seccion')"
+                  [(ngModel)]="formSeccion"
+                  (ngModelChange)="onCampoFormChange('seccion')"
+                  (blur)="onCampoBlur('seccion')"
+                  [disabled]="!formGradoNombre">
+            <option value="">Seleccionar sección</option>
+            @for (sec of seccionesDelGrado(); track sec) {
+              <option [value]="sec" [disabled]="seccionOcupada(sec)">
+                {{ sec }}{{ seccionOcupada(sec) ? ' (ya registrada)' : '' }}
+              </option>
+            }
+          </select>
           @if (campoError('seccion'); as err) { <p class="form-error mt-1">{{ err }}</p> }
-          @if (seccionesExistentes().length) {
+          @if (formGradoNombre) {
             <p class="text-xs text-gray-400 mt-1">
-              Secciones ya registradas: {{ seccionesExistentes().join(', ') }}
+              Hasta {{ seccionesBase.length }} secciones por grado: {{ seccionesBase.join(', ') }}.
             </p>
           }
         </div>
@@ -264,7 +274,10 @@ import {
   `,
 })
 export class SalonesComponent implements OnInit {
-  private readonly _tenantReloadReady = setupTenantReload(() => this.cargar());
+  private readonly _tenantReloadReady = setupTenantReload(() => {
+    this.cargarNiveles();
+    this.cargar();
+  });
   readonly svc = inject(SalonesService);
   private readonly institucional = inject(InstitucionalService);
 
@@ -272,7 +285,7 @@ export class SalonesComponent implements OnInit {
   readonly niveles = signal<Nivel[]>([]);
   readonly anioEscolar = signal(2026);
   anioInput = 2026;
-  filtroNivel = '';
+  readonly filtroNivel = signal('');
   readonly editandoId = signal<number | null>(null);
   editAforo = 30;
   readonly error = signal('');
@@ -284,6 +297,8 @@ export class SalonesComponent implements OnInit {
   intentoGuardar = signal(false);
   private readonly formRevision = signal(0);
 
+  readonly seccionesBase = ['A', 'B', 'C', 'D', 'E', 'F'];
+
   formNivel = '';
   formGradoNombre = '';
   formSeccion = '';
@@ -294,29 +309,50 @@ export class SalonesComponent implements OnInit {
     return salonFormularioMinimoListo(this.valoresFormulario());
   });
 
+  readonly salonesVisibles = computed(() => {
+    const nivel = this.filtroNivel();
+    const rows = this.salones();
+    return nivel ? rows.filter((s) => s.nivel === nivel) : rows;
+  });
+
   readonly gradosDisponibles = computed(() => {
+    this.formRevision();
     const nivel = this.niveles().find((n) => n.nombre === this.formNivel);
     return nivel?.grados ?? [];
   });
 
-  readonly seccionesExistentes = computed(() => {
-    if (!this.formNivel || !this.formGradoNombre) return [];
+  readonly seccionesDelGrado = computed(() => {
+    this.formRevision();
+    if (!this.formGradoNombre) return [] as string[];
+    const grado = this.gradosDisponibles().find((g) => g.nombre === this.formGradoNombre);
+    const extras = (grado?.secciones ?? [])
+      .map((s) => s.nombre.trim().toUpperCase())
+      .filter((nombre) => nombre && !this.seccionesBase.includes(nombre));
+    return [...this.seccionesBase, ...extras];
+  });
+
+  readonly seccionesOcupadas = computed(() => {
+    this.formRevision();
+    if (!this.formNivel || !this.formGradoNombre) return [] as string[];
     const gradoNorm = normalizeGradoMatriculaKey(this.formGradoNombre);
     return this.salones()
       .filter((s) => s.nivel === this.formNivel && s.grado === gradoNorm)
-      .map((s) => s.seccion)
-      .sort();
+      .map((s) => s.seccion.toUpperCase());
   });
 
-  readonly totalAforo = computed(() => this.salones().reduce((s, r) => s + r.aforo, 0));
-  readonly countIngresantes = computed(() => this.salones().filter((s) => s.esIngresante).length);
+  readonly totalAforo = computed(() => this.salonesVisibles().reduce((s, r) => s + r.aforo, 0));
+  readonly countIngresantes = computed(() => this.salonesVisibles().filter((s) => s.esIngresante).length);
 
   ngOnInit(): void {
+    this.cargarNiveles();
+    this.cargar();
+    markTenantReloadReady(this._tenantReloadReady);
+  }
+
+  private cargarNiveles(): void {
     this.institucional.loadEducationLevels().subscribe({
       next: (niveles) => this.niveles.set(niveles.filter((n) => n.activo)),
     });
-    this.cargar();
-    markTenantReloadReady(this._tenantReloadReady);
   }
 
   cargar(): void {
@@ -324,7 +360,6 @@ export class SalonesComponent implements OnInit {
     this.error.set('');
     this.svc.list({
       anioEscolar: this.anioEscolar(),
-      nivel: this.filtroNivel || undefined,
       activo: true,
     }).subscribe({
       next: (rows) => this.salones.set(rows),
@@ -333,7 +368,7 @@ export class SalonesComponent implements OnInit {
   }
 
   abrirModal(): void {
-    this.formNivel = this.filtroNivel || '';
+    this.formNivel = this.filtroNivel() || '';
     this.formGradoNombre = '';
     this.formSeccion = '';
     this.formAforo = this.formNivel ? defaultAforoSalon(this.formNivel) : 30;
@@ -348,8 +383,18 @@ export class SalonesComponent implements OnInit {
 
   onNivelChange(): void {
     this.formGradoNombre = '';
+    this.formSeccion = '';
     this.formAforo = this.formNivel ? defaultAforoSalon(this.formNivel) : 30;
     this.onCampoFormChange('nivel');
+  }
+
+  onGradoChange(): void {
+    this.formSeccion = '';
+    this.onCampoFormChange('grado');
+  }
+
+  seccionOcupada(nombre: string): boolean {
+    return this.seccionesOcupadas().includes(nombre.trim().toUpperCase());
   }
 
   private resetValidacionForm(): void {

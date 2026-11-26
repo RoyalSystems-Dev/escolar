@@ -47,6 +47,7 @@
     "@ngrx/signals": "^21.1.1",
     "chart.js": "^4.5.1",
     "date-fns": "^4.4.0",
+    "docx": "^9.5.1",
     "jwt-decode": "^4.0.0",
     "ng2-charts": "^10.0.0",
     "ngx-toastr": "^20.0.5",

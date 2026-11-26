@@ -35,6 +35,22 @@ export class SalonesService {
     );
   }
 
+  exportVacanciesCsv(query?: {
+    anioEscolar?: number;
+    nivel?: string;
+    grado?: string;
+  }): Observable<Blob> {
+    let params = new HttpParams();
+    if (query?.anioEscolar) params = params.set('anioEscolar', query.anioEscolar);
+    if (query?.nivel) params = params.set('nivel', query.nivel);
+    if (query?.grado) params = params.set('grado', query.grado);
+    params = withInstitutionParams(this.tenant, params);
+
+    return this.http
+      .get(`${this.base}/vacancies/export`, { params, responseType: 'blob' })
+      .pipe(catchError((err) => throwError(() => new Error(this.extractError(err)))));
+  }
+
   listVacancies(query?: {
     anioEscolar?: number;
     nivel?: string;
@@ -84,7 +100,11 @@ export class SalonesService {
       if (typeof msg === 'string') return msg;
       return err.message || 'Error de servidor';
     }
-    if (err instanceof Error) return err.message;
-    return 'Error desconocido';
+    const plano = err as { userMessage?: unknown; error?: { message?: unknown }; message?: unknown };
+    const preferido = plano.userMessage ?? plano.error?.message ?? plano.message;
+    const texto = Array.isArray(preferido) ? preferido.join(', ') : preferido;
+    if (typeof texto === 'string' && texto.trim() && !texto.startsWith('Http failure')) return texto;
+    if (err instanceof Error && err.message && !err.message.startsWith('Http failure')) return err.message;
+    return 'No se pudo completar la operación.';
   }
 }

@@ -93,7 +93,11 @@ export class MaestrosFeriadosService {
       if (typeof msg === 'string') return msg;
       return err.message || 'Error de servidor';
     }
-    if (err instanceof Error) return err.message;
-    return 'Error desconocido';
+    const plano = err as { userMessage?: unknown; error?: { message?: unknown }; message?: unknown };
+    const preferido = plano.userMessage ?? plano.error?.message ?? plano.message;
+    const texto = Array.isArray(preferido) ? preferido.join(', ') : preferido;
+    if (typeof texto === 'string' && texto.trim() && !texto.startsWith('Http failure')) return texto;
+    if (err instanceof Error && err.message && !err.message.startsWith('Http failure')) return err.message;
+    return 'No se pudo completar la operación.';
   }
 }

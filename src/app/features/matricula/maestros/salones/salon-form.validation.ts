@@ -35,7 +35,7 @@ function validarCamposMinimos(form: SalonFormValues, errors: ErroresCampoSalon):
 
   const seccion = form.seccion.trim();
   if (!seccion) {
-    errors['seccion'] = 'Ingresa la sección del salón.';
+    errors['seccion'] = 'Selecciona la sección del salón.';
   } else if (seccion.length > 10) {
     errors['seccion'] = 'La sección no puede superar 10 caracteres.';
   } else if (!/^[A-Za-z0-9-]+$/.test(seccion)) {
@@ -92,6 +92,15 @@ export function validarCampoSalon(form: SalonFormValues, key: string): string | 
 export function primerErrorSalon(errors: ErroresCampoSalon): string | null {
   for (const key of CAMPOS_FORM) {
     if (errors[key]) return errors[key];
+  }
+  return null;
+}
+
+/** Aforo no puede quedar por debajo de alumnos ya matriculados en la sección. */
+export function errorAforoMenorQueOcupados(aforo: number, ocupados: number): string | null {
+  if (!Number.isFinite(aforo) || ocupados <= 0) return null;
+  if (aforo < ocupados) {
+    return `El aforo no puede ser menor que las plazas ocupadas (${ocupados}).`;
   }
   return null;
 }

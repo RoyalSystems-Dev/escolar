@@ -2,6 +2,7 @@ import { Component, signal, computed, inject, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { LayoutService } from '../../../core/layout/services/layout.service';
+import { TenantContextService } from '../../../core/tenant/tenant-context.service';
 import { ComunicadosService, Comunicado, TipoCom, DestCom, PrioCom } from './comunicados.service';
 import {
   ErroresCampoComunicado,
@@ -49,12 +50,20 @@ const DEST_CFG: Record<DestCom, { badge: string; label: string; icon: string }> 
   <div class="flex items-center justify-between">
     <div>
       <h2 class="text-xl font-bold text-gray-800">Comunicados</h2>
-      <p class="text-sm text-gray-500">Gesti\u00f3n de comunicados institucionales para portales</p>
+      <p class="text-sm text-gray-500">
+        Comunicados de la institución activa — visibles solo en portales de esa IE
+      </p>
     </div>
-    <button class="btn btn-primary" (click)="abrirCrear()">
+    <button type="button" class="btn btn-primary" (click)="abrirCrear()" [disabled]="tenant.requiresSelection()">
       <span class="icon text-base">add</span> Nuevo Comunicado
     </button>
   </div>
+
+  @if (tenant.requiresSelection()) {
+    <div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 text-sm">
+      Seleccione una institución educativa en la barra superior para ver y publicar comunicados.
+    </div>
+  }
 
   <!-- KPIs -->
   @let k = kpis();
@@ -243,16 +252,6 @@ const DEST_CFG: Record<DestCom, { badge: string; label: string; icon: string }> 
             <div class="text-sm text-gray-700 leading-relaxed bg-gray-50 rounded-lg p-3 border border-gray-100">{{ c.cuerpo }}</div>
           </div>
 
-          <!-- Confirm delete -->
-          @if (eliminandoId() === c.id) {
-            <div class="bg-red-50 border border-red-200 rounded-lg p-3">
-              <div class="text-sm font-semibold text-red-700 mb-2">\u00bfEliminar este comunicado?</div>
-              <div class="flex gap-2">
-                <button class="btn btn-danger text-xs py-1.5 flex-1" (click)="ejecutarEliminar(c.id)">S\u00ed, eliminar</button>
-                <button class="btn btn-ghost text-xs py-1.5 flex-1" (click)="eliminandoId.set(null)">Cancelar</button>
-              </div>
-            </div>
-          }
         </div>
 
         <!-- Drawer actions -->
@@ -397,11 +396,38 @@ const DEST_CFG: Record<DestCom, { badge: string; label: string; icon: string }> 
     </div>
   </div>
 }
+
+<!-- ─── Confirmar eliminación ─── -->
+@if (comunicadoParaEliminar(); as c) {
+  <div class="fixed inset-0 bg-black/40 z-[60] flex items-center justify-center p-4" (click)="cancelarEliminar()">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-scale-in" role="dialog" aria-modal="true"
+      (click)="$event.stopPropagation()">
+      <div class="px-6 py-4 border-b border-gray-100">
+        <h3 class="font-bold text-gray-900 text-lg">Eliminar comunicado</h3>
+      </div>
+      <div class="p-6 space-y-3">
+        <p class="text-sm text-gray-600">
+          ¿Confirma que desea eliminar <strong class="text-gray-900">{{ c.titulo }}</strong>?
+          Esta acción no se puede deshacer.
+        </p>
+      </div>
+      <div class="flex justify-end gap-3 px-6 py-4 border-t border-gray-100">
+        <button type="button" class="btn btn-ghost" (click)="cancelarEliminar()" [disabled]="eliminandoEnCurso()">
+          Cancelar
+        </button>
+        <button type="button" class="btn btn-danger" (click)="ejecutarEliminar(c.id)" [disabled]="eliminandoEnCurso()">
+          {{ eliminandoEnCurso() ? 'Eliminando…' : 'Sí, eliminar' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
   `,
 })
 export class ComunicadosComponent implements OnInit {
   private readonly layout = inject(LayoutService);
   readonly svc = inject(ComunicadosService);
+  readonly tenant = inject(TenantContextService);
 
   ngOnInit() { this.layout.setTitle('Comunicados'); }
 
@@ -412,6 +438,7 @@ export class ComunicadosComponent implements OnInit {
   filtroEstado = signal<'todos' | 'habilitado' | 'deshabilitado'>('todos');
   selId        = signal<number | null>(null);
   eliminandoId = signal<number | null>(null);
+  eliminandoEnCurso = signal(false);
   toast        = signal<{ msg: string; tipo: 'ok' | 'err' } | null>(null);
 
   // ── Modal state ──
@@ -465,6 +492,12 @@ export class ComunicadosComponent implements OnInit {
     return r;
   });
 
+  comunicadoParaEliminar = computed(() => {
+    const id = this.eliminandoId();
+    if (id == null) return null;
+    return this.svc.comunicados().find((c) => c.id === id) ?? null;
+  });
+
   comunicadoSel = computed(() => {
     const id = this.selId();
     return id ? this.svc.comunicados().find(c => c.id === id) ?? null : null;
@@ -496,13 +529,37 @@ export class ComunicadosComponent implements OnInit {
     this.mostrarToast(c?.habilitado ? 'Comunicado deshabilitado.' : 'Comunicado habilitado.', 'ok');
   }
 
-  confirmarEliminar(id: number) { this.eliminandoId.set(id); }
+  confirmarEliminar(id: number) {
+    this.eliminandoId.set(id);
+  }
+
+  cancelarEliminar() {
+    if (this.eliminandoEnCurso()) return;
+    this.eliminandoId.set(null);
+  }
 
   ejecutarEliminar(id: number) {
-    this.svc.eliminar(id);
-    this.eliminandoId.set(null);
-    if (this.selId() === id) this.selId.set(null);
-    this.mostrarToast('Comunicado eliminado.', 'ok');
+    if (this.eliminandoEnCurso()) return;
+    this.eliminandoEnCurso.set(true);
+    this.svc.eliminar(id).subscribe({
+      next: () => {
+        this.eliminandoEnCurso.set(false);
+        this.eliminandoId.set(null);
+        if (this.selId() === id) this.selId.set(null);
+        this.mostrarToast('Comunicado eliminado.', 'ok');
+      },
+      error: (err) => {
+        this.eliminandoEnCurso.set(false);
+        const raw = err?.error?.message;
+        const msg =
+          typeof raw === 'string'
+            ? raw
+            : Array.isArray(raw)
+              ? raw.join(' ')
+              : 'No se pudo eliminar el comunicado. Verifique permisos (comunicados.enviar) e institución activa.';
+        this.mostrarToast(msg, 'err');
+      },
+    });
   }
 
   limpiarFiltros() {
@@ -512,6 +569,10 @@ export class ComunicadosComponent implements OnInit {
 
   // ── Modal ──
   abrirCrear() {
+    if (this.tenant.requiresSelection()) {
+      this.mostrarToast('Seleccione una institución en la barra superior.', 'err');
+      return;
+    }
     this.editandoId.set(null);
     const hoy = new Date().toLocaleDateString('es-PE');
     this.fTitulo.set(''); this.fCuerpo.set(''); this.fTipo.set('general');
@@ -635,6 +696,10 @@ export class ComunicadosComponent implements OnInit {
   }
 
   guardarModal() {
+    if (this.tenant.requiresSelection()) {
+      this.mostrarToast('Seleccione una institución en la barra superior.', 'err');
+      return;
+    }
     this.intentoGuardar.set(true);
     if (!this.puedeGuardarForm()) {
       this.validarCamposMinimosEnVivo();

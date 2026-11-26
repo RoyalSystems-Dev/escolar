@@ -131,10 +131,18 @@ function gradoApiParam(value: string): string {
             </div>
             <div class="lg:col-span-2">
               <label class="form-label mb-1 block">Buscar</label>
-              <div class="relative">
-                <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">search</span>
-                <input class="form-input pl-10" placeholder="Nombre, apellido o DNI..."
-                  [ngModel]="filtro().busqueda" (ngModelChange)="setFiltro('busqueda', $event)">
+              <div class="input-search-wrap">
+                <input
+                  class="form-input"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="Nombre, apellido o DNI..."
+                  [ngModel]="filtro().busqueda"
+                  (ngModelChange)="setFiltro('busqueda', $event)"
+                />
+                <span class="input-search-wrap__icon" aria-hidden="true">
+                  <span class="icon icon-sm">search</span>
+                </span>
               </div>
             </div>
           </div>
@@ -423,12 +431,21 @@ function gradoApiParam(value: string): string {
               </div>
             } @else {
               <div class="relative">
-                <span class="icon absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm pointer-events-none">search</span>
-                <input class="form-input pl-9" type="text" placeholder="Buscar por nombre o DNI..."
-                       [ngClass]="claseCampoSolicitud('studentId')"
-                       [ngModel]="busquedaAlumnoSolicitud()"
-                       (ngModelChange)="onBusquedaAlumnoSolicitud($event)"
-                       (blur)="onCampoBlurSolicitud('studentId')">
+                <div class="input-search-wrap">
+                  <input
+                    class="form-input"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="Buscar por nombre o DNI..."
+                    [ngClass]="claseCampoSolicitud('studentId')"
+                    [ngModel]="busquedaAlumnoSolicitud()"
+                    (ngModelChange)="onBusquedaAlumnoSolicitud($event)"
+                    (blur)="onCampoBlurSolicitud('studentId')"
+                  />
+                  <span class="input-search-wrap__icon" aria-hidden="true">
+                    <span class="icon icon-sm">search</span>
+                  </span>
+                </div>
                 @if (dropdownAlumnoSolicitud()) {
                   <div class="absolute z-20 top-full left-0 right-0 mt-1 border rounded-lg bg-white shadow-lg max-h-52 overflow-y-auto">
                     @for (a of alumnosSolicitudFiltrados(); track a.id) {

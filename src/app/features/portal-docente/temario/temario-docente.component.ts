@@ -601,7 +601,7 @@ type PanelModo = 'ver' | 'editar';
 
               <div>
 
-                <label class="form-label">N° de clase</label>
+                <label class="form-label">N° de clase <span class="text-red-400">*</span></label>
 
                 <input type="number" min="1" class="form-input" [(ngModel)]="mNumero">
 
@@ -609,7 +609,7 @@ type PanelModo = 'ver' | 'editar';
 
               <div>
 
-                <label class="form-label">Fecha</label>
+                <label class="form-label">Fecha <span class="text-red-400">*</span></label>
 
                 <input type="date" class="form-input" [(ngModel)]="mFecha">
 
@@ -619,7 +619,7 @@ type PanelModo = 'ver' | 'editar';
 
             <div>
 
-              <label class="form-label">Título</label>
+              <label class="form-label">Título <span class="text-red-400">*</span></label>
 
               <input class="form-input" [(ngModel)]="mTitulo" placeholder="Tema de la sesión">
 
@@ -1251,7 +1251,7 @@ export class TemarioDocenteComponent implements OnInit {
 
         this.anioEscolar.set(res.anioEscolar);
 
-        this.portalSvc.loadMiAula(2026).subscribe({
+        this.portalSvc.loadMiAula().subscribe({
 
           next: (aula) => this.cursosAsignados.set(aula.cursos),
 

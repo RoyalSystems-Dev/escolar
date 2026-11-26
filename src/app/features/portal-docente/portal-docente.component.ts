@@ -164,7 +164,7 @@ export class PortalDocenteComponent implements OnInit {
 
   cargar(): void {
     this.error.set('');
-    this.svc.loadMiAula(2026).subscribe({
+    this.svc.loadMiAula().subscribe({
       next: (res) => this._data.set(res),
       error: (err) => {
         const msg = err?.error?.message;

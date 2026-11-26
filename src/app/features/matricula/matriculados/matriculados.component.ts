@@ -93,10 +93,17 @@ import { FutDetalleComponent } from '../shared/fut-detalle.component';
   <!-- Filtros -->
   <div class="card p-4">
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="relative">
-        <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">search</span>
-        <input class="form-input pl-9" type="text" placeholder="Buscar por nombre, DNI o código..."
-               [ngModel]="filtro().q" (ngModelChange)="setFiltro('q', $event)">
+      <div class="input-search-wrap">
+        <input
+          class="form-input"
+          type="text"
+          placeholder="Buscar por nombre, DNI o código…"
+          autocomplete="off"
+          [ngModel]="filtro().q"
+          (ngModelChange)="setFiltro('q', $event)">
+        <span class="input-search-wrap__icon" aria-hidden="true">
+          <span class="icon icon-sm">search</span>
+        </span>
       </div>
       <select class="form-input" [ngModel]="filtro().grado" (ngModelChange)="setFiltro('grado', $event)">
         <option value="">Todos los grados</option>
@@ -192,15 +199,15 @@ import { FutDetalleComponent } from '../shared/fut-detalle.component';
       <div class="flex items-center justify-between px-4 py-3 border-t border-gray-100 bg-gray-50/50">
         <span class="text-xs text-gray-500">{{ inicio() + 1 }}–{{ fin() }} de {{ totalFiltrados() }}</span>
         <div class="flex items-center gap-1">
-          <button class="btn-icon" [disabled]="paginaActual() === 1" (click)="paginaActual.update(p => p - 1)">
+          <button class="btn-icon" [disabled]="paginaActual() === 1" (click)="irPagina(paginaActual() - 1)">
             <span class="icon icon-sm">chevron_left</span>
           </button>
           @for (p of paginas(); track p) {
             <button class="w-8 h-8 rounded-lg text-sm font-medium transition-colors"
                     [ngClass]="p === paginaActual() ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:bg-gray-100'"
-                    (click)="paginaActual.set(p)">{{ p }}</button>
+                    (click)="irPagina(p)">{{ p }}</button>
           }
-          <button class="btn-icon" [disabled]="paginaActual() === totalPaginas()" (click)="paginaActual.update(p => p + 1)">
+          <button class="btn-icon" [disabled]="paginaActual() === totalPaginas()" (click)="irPagina(paginaActual() + 1)">
             <span class="icon icon-sm">chevron_right</span>
           </button>
         </div>
@@ -335,7 +342,12 @@ import { FutDetalleComponent } from '../shared/fut-detalle.component';
       </div>
     </div>
     <div class="px-5 py-4 border-t border-gray-100 shrink-0">
-      <a routerLink="/estudiantes/expedientes" class="btn btn-secondary w-full text-sm">
+      <a
+        routerLink="/estudiantes/expedientes"
+        [queryParams]="{ studentId: detalle()!.id }"
+        class="btn btn-secondary w-full text-sm"
+        (click)="cerrarDetalle()"
+      >
         <span class="icon icon-sm">folder_open</span> Ver expediente completo
       </a>
     </div>
@@ -462,13 +474,24 @@ export class MatriculadosComponent implements OnInit {
   }
 
   recargarPagina(): void {
+    if (this.tenant.requiresSelection()) {
+      this.expedientesSvc.reset();
+      return;
+    }
     this.expedientesSvc.load({
       page: this.paginaActual(),
       pageSize: this.POR_PAGINA,
       q: this.filtro().q,
       grado: this.filtro().grado,
       estado: 'activo',
+      immediate: true,
     });
+  }
+
+  irPagina(p: number): void {
+    if (p < 1 || p > this.totalPaginas()) return;
+    this.paginaActual.set(p);
+    this.recargarPagina();
   }
 
   recargar(): void {

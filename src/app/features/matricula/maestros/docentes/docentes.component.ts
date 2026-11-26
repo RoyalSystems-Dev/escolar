@@ -10,6 +10,7 @@ import {
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { LayoutService } from '../../../../core/layout/services/layout.service';
+import { OverlayPortalDirective } from '../../../../core/overlay/overlay-portal.directive';
 import { TenantContextService } from '../../../../core/tenant/tenant-context.service';
 import {
   TenantInstitutionConsultaModo,
@@ -50,7 +51,7 @@ interface DocenteFormState {
 @Component({
   selector: 'app-maestros-docentes',
   standalone: true,
-  imports: [FormsModule, NgClass, TenantInstitutionPickerComponent],
+  imports: [FormsModule, NgClass, TenantInstitutionPickerComponent, OverlayPortalDirective],
   template: `
 <div class="space-y-4">
 
@@ -240,8 +241,12 @@ interface DocenteFormState {
                         <span class="icon icon-sm">edit</span>
                       </button>
                       @if (d.estado === 'activo') {
-                        <button type="button" class="btn btn-ghost btn-icon text-red-500" title="Desactivar" (click)="desactivar(d)">
+                        <button type="button" class="btn btn-ghost btn-icon text-amber-600" title="Inactivar" (click)="abrirModalEstado(d)">
                           <span class="icon icon-sm">person_off</span>
+                        </button>
+                      } @else {
+                        <button type="button" class="btn btn-ghost btn-icon text-green-600" title="Activar" (click)="abrirModalEstado(d)">
+                          <span class="icon icon-sm">how_to_reg</span>
                         </button>
                       }
                     }
@@ -393,6 +398,12 @@ interface DocenteFormState {
         <button class="btn btn-primary flex-1" (click)="abrirModal(d); cerrarDetalle()">
           <span class="icon icon-sm">edit</span> Editar docente
         </button>
+        <button type="button" class="btn flex-1"
+          [ngClass]="d.estado === 'activo' ? 'btn-secondary text-amber-700' : 'btn-secondary text-green-700'"
+          (click)="abrirModalEstado(d)">
+          <span class="icon icon-sm">{{ d.estado === 'activo' ? 'person_off' : 'how_to_reg' }}</span>
+          {{ d.estado === 'activo' ? 'Inactivar' : 'Activar' }}
+        </button>
       }
       <button class="btn btn-secondary flex-1" (click)="cerrarDetalle()">Cerrar</button>
     </div>
@@ -521,6 +532,61 @@ interface DocenteFormState {
     </div>
   </div>
 }
+
+@if (estadoPendiente(); as docente) {
+  <div appOverlayPortal class="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50" (click)="cerrarModalEstado()">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-scale-in"
+      role="dialog" aria-modal="true" aria-labelledby="docente-estado-modal-title"
+      (click)="$event.stopPropagation()">
+      <div class="px-6 py-5 border-b">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+            [ngClass]="docente.estado === 'activo' ? 'bg-amber-100' : 'bg-green-100'">
+            <span class="icon" [ngClass]="docente.estado === 'activo' ? 'text-amber-600' : 'text-green-600'" style="font-size:24px">
+              {{ docente.estado === 'activo' ? 'person_off' : 'how_to_reg' }}
+            </span>
+          </div>
+          <div>
+            <h3 id="docente-estado-modal-title" class="font-bold text-gray-900 text-lg">
+              {{ docente.estado === 'activo' ? 'Inactivar docente' : 'Activar docente' }}
+            </h3>
+            <p class="text-xs text-gray-400 mt-0.5">{{ docente.nombreCompleto }} · DNI {{ docente.dni }}</p>
+          </div>
+        </div>
+      </div>
+      <div class="px-6 py-5 space-y-4">
+        @if (docente.estado === 'activo') {
+          <p class="text-sm text-gray-600">
+            ¿Desea inactivar a este docente? Dejará de estar disponible para nuevas asignaciones y no podrá ingresar al sistema.
+            Su historial se conserva y podrá activarlo cuando lo necesite.
+          </p>
+        } @else {
+          <p class="text-sm text-gray-600">
+            ¿Desea activar a este docente? Volverá a estar disponible para asignaciones y podrá ingresar al sistema.
+          </p>
+        }
+        <div class="flex gap-2 rounded-xl p-3 text-xs border"
+          [ngClass]="docente.estado === 'activo' ? 'bg-amber-50 text-amber-800 border-amber-100' : 'bg-green-50 text-green-800 border-green-100'">
+          <span class="icon shrink-0" style="font-size:16px">info</span>
+          El docente no se elimina. Solo cambia entre activo e inactivo.
+        </div>
+      </div>
+      <div class="flex gap-3 px-6 py-4 border-t">
+        <button type="button" class="btn btn-secondary flex-1" [disabled]="cambiandoEstado()" (click)="cerrarModalEstado()">
+          Cancelar
+        </button>
+        <button type="button" class="btn flex-1"
+          [ngClass]="docente.estado === 'activo' ? 'btn-danger' : 'btn-primary'"
+          [disabled]="cambiandoEstado()"
+          (click)="confirmarCambioEstado()">
+          {{ cambiandoEstado()
+            ? 'Procesando…'
+            : (docente.estado === 'activo' ? 'Sí, inactivar' : 'Sí, activar') }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
   `,
 })
 export class MaestrosDocentesComponent implements OnInit, AfterViewInit {
@@ -544,6 +610,8 @@ export class MaestrosDocentesComponent implements OnInit, AfterViewInit {
   readonly toast = signal<{ msg: string; type: 'ok' | 'error' } | null>(null);
   readonly modalOpen = signal(false);
   readonly editId = signal<number | null>(null);
+  readonly estadoPendiente = signal<DocenteItem | null>(null);
+  readonly cambiandoEstado = signal(false);
   errorForm = signal('');
   fieldErrors = signal<ErroresCampoDocente>({});
   camposTocados = signal<Record<string, true>>({});
@@ -926,18 +994,42 @@ export class MaestrosDocentesComponent implements OnInit, AfterViewInit {
     });
   }
 
-  desactivar(docente: DocenteItem): void {
-    if (!confirm(`¿Desactivar a ${docente.nombreCompleto}?`)) return;
-    this.svc.remove(docente.id).subscribe({
-      next: () => {
-        this.mostrarToast('Docente desactivado', 'ok');
-        const page = this.docentes().length === 1 && this.paginaActual() > 1
+  abrirModalEstado(docente: DocenteItem): void {
+    this.estadoPendiente.set(docente);
+  }
+
+  cerrarModalEstado(): void {
+    if (this.cambiandoEstado()) return;
+    this.estadoPendiente.set(null);
+  }
+
+  confirmarCambioEstado(): void {
+    const docente = this.estadoPendiente();
+    if (!docente || this.cambiandoEstado()) return;
+    const activar = docente.estado !== 'activo';
+    this.cambiandoEstado.set(true);
+    const alExito = () => {
+      this.cambiandoEstado.set(false);
+      this.estadoPendiente.set(null);
+      if (this.detalle()?.id === docente.id) this.cerrarDetalle();
+      this.mostrarToast(activar ? 'Docente activado' : 'Docente inactivado', 'ok');
+      const page =
+        !activar && this.docentes().length === 1 && this.paginaActual() > 1
           ? this.paginaActual() - 1
           : this.paginaActual();
-        this.cargar(page);
-      },
-      error: (err) => this.mostrarToast(err.message, 'error'),
-    });
+      this.cargar(page);
+    };
+    const alError = (err: unknown) => {
+      this.cambiandoEstado.set(false);
+      const msg = err instanceof Error ? err.message : 'No se pudo actualizar el estado';
+      this.mostrarToast(msg, 'error');
+    };
+
+    if (activar) {
+      this.svc.activar(docente.id).subscribe({ next: alExito, error: alError });
+    } else {
+      this.svc.remove(docente.id).subscribe({ next: alExito, error: alError });
+    }
   }
 
   tipoBadge(tipo: string): string {

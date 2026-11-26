@@ -135,7 +135,7 @@ const PRINT_PREVIEW_FRAME_ID = 'asignacion-print-preview-frame';
         <p class="text-sm text-gray-500 mt-0.5">Relaciona docentes con cursos, grados y secciones — A.E. {{ anioEscolar() }}</p>
       </div>
       <div class="flex items-center gap-2 mt-1">
-        <button class="btn btn-secondary text-sm gap-1.5">
+        <button type="button" class="btn btn-secondary text-sm gap-1.5" (click)="exportar()">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
           </svg>
@@ -1354,6 +1354,31 @@ export class AsignacionComponent implements OnInit, OnDestroy {
     this.cargarSub?.unsubscribe();
     clearTimeout(this.toastTimer);
     clearTimeout(this.feedbackTimer);
+  }
+
+  exportar(): void {
+    const cursos = new Map(this._cursos().map((c) => [c.id, c.nombre]));
+    const encabezado = ['Docente', 'Curso', 'Nivel', 'Grado', 'Secciones', 'Horas semanales'];
+    const lineas = this._asig().map((a) =>
+      [
+        a.docenteNombre,
+        cursos.get(a.cursoId) ?? String(a.cursoId),
+        a.nivel,
+        a.grado,
+        a.secciones.join(' '),
+        String(a.horasSemanales),
+      ]
+        .map((valor) => `"${String(valor).replace(/"/g, '""')}"`)
+        .join(','),
+    );
+    const csv = `\uFEFF${[encabezado.join(','), ...lineas].join('\r\n')}`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `asignaciones-${this.anioEscolar()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   }
 
   imprimirCobertura(): void {

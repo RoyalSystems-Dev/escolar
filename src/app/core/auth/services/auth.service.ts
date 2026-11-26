@@ -22,6 +22,11 @@ export class AuthService {
 
   constructor() {
     if (!isPlatformBrowser(this.platformId)) return;
+    window.addEventListener('storage', (event: StorageEvent) => {
+      if (event.storageArea !== localStorage) return;
+      const sesionBorrada = (event.key === 'access_token' || event.key === null) && !event.newValue;
+      if (sesionBorrada && this._token()) this._finishLogout(true);
+    });
     const token = this._loadToken();
     if (!token) return;
     this._scheduleRefreshFromStoredToken(token);
@@ -50,6 +55,22 @@ export class AuthService {
   readonly isSiagie         = computed(
     () => this.hasRole('SIAGIE') || this._user()?.rolPrincipal === 'SIAGIE',
   );
+  /** Contexto IE visible en el encabezado (perfiles no SIAGIE). */
+  readonly contextoIe = computed(() => {
+    if (this.isSiagie()) return null;
+    const u = this._user();
+    if (!u) return null;
+    const institucion =
+      u.institutionNombre?.trim() ||
+      u.institutionSiglas?.trim() ||
+      (u.institutionId ? `Institución #${u.institutionId}` : '');
+    const sede = u.sedeNombre?.trim() || u.sedeId?.trim() || '';
+    return {
+      siglas: u.institutionSiglas?.trim() || null,
+      institucion: institucion || '—',
+      sede: sede || '—',
+    };
+  });
   readonly nombreCompleto   = computed(() => {
     const u = this._user();
     return u ? `${u.nombre} ${u.apellido}` : '';

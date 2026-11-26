@@ -32,7 +32,7 @@ type IdMap = Map<string, number>;
   standalone: true,
   imports: [NgClass, FormsModule, RouterLink],
   template: `
-@if (!grading.usesCompetencias()) {
+@if (!grading.usesCompetencias() && !grading.algunNivelUsaCompetencias()) {
   <div class="card p-8 text-center space-y-3 animate-fade-in">
     <span class="icon text-4xl text-gray-300">stars</span>
     <h2 class="text-lg font-semibold text-gray-800">Evaluación por competencias deshabilitada</h2>
@@ -547,6 +547,9 @@ export class CompetenciasComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    if (!this.grading.scaleContext()) {
+      this.grading.loadScaleContext().subscribe({ error: () => {} });
+    }
     this.layout.setTitle(
       this.modoEmbeddido() ? 'Competencias — Curso asignado' : 'Evaluación por Competencias',
     );

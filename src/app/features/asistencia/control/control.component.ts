@@ -5,13 +5,13 @@ import { LayoutService } from '../../../core/layout/services/layout.service';
 import { markTenantReloadReady, setupTenantReload } from '../../../core/tenant/tenant-reload.util';
 import { InstitucionalService } from '../../administracion/institucional/institucional.service';
 import { Nivel } from '../../administracion/institucional/institucional.model';
+import { JustificacionesService } from '../justificaciones/justificaciones.service';
 
 function gradoKey(value: string): string {
   const t = value.toLowerCase().replace(/[°º]/g, '').replace(/\s*(grado|año|ano|anos)\b/g, '').trim();
   const num = t.match(/^(\d+)/);
   return num ? num[1] : t;
 }
-import { JustificacionesService } from '../justificaciones/justificaciones.service';
 import { MOTIVOS_JUSTIFICACION } from '../justificaciones/justificaciones.model';
 import {
   AsistenciaControlService,
@@ -124,7 +124,8 @@ import {
         <div class="form-group min-w-0">
           <label class="form-label text-xs">Estado</label>
           <select class="form-input text-sm w-full" [ngModel]="filtroEstado()" (ngModelChange)="filtroEstado.set($event)">
-            <option value="Todos">Todos</option>
+            <option value="Todos">Con faltas</option>
+            <option value="sin_registro">Sin registro</option>
             <option value="normal">Normal</option>
             <option value="alerta">En alerta</option>
             <option value="critico">En riesgo</option>
@@ -146,7 +147,7 @@ import {
   @if (report(); as r) {
   <div class="print-area space-y-5">
     <!-- KPIs -->
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+    <div class="grid grid-cols-2 lg:grid-cols-6 gap-3">
       <div class="card p-4">
         <p class="text-xs text-gray-500">Con faltas</p>
         <p class="text-2xl font-bold text-gray-800 mt-1">{{ r.kpis.conFaltas }}</p>
@@ -155,12 +156,17 @@ import {
       <div class="card p-4">
         <p class="text-xs text-gray-500">Total faltas</p>
         <p class="text-2xl font-bold text-orange-600 mt-1">{{ r.kpis.totalFaltas }}</p>
-        <p class="text-xs text-gray-400 mt-0.5">en el mes</p>
+        <p class="text-xs text-gray-400 mt-0.5">hasta hoy</p>
       </div>
       <div class="card p-4">
         <p class="text-xs text-gray-500">Tardanzas</p>
         <p class="text-2xl font-bold text-amber-500 mt-1">{{ r.kpis.totalTardanzas }}</p>
-        <p class="text-xs text-gray-400 mt-0.5">en el mes</p>
+        <p class="text-xs text-gray-400 mt-0.5">hasta hoy</p>
+      </div>
+      <div class="card p-4">
+        <p class="text-xs text-gray-500">Sin registro</p>
+        <p class="text-2xl font-bold text-gray-500 mt-1">{{ r.kpis.sinRegistro }}</p>
+        <p class="text-xs text-gray-400 mt-0.5">sin marcas en el mes</p>
       </div>
       <div class="card p-4 border-l-4 border-amber-400">
         <p class="text-xs text-amber-600 font-medium">En alerta</p>
@@ -183,6 +189,9 @@ import {
     @if (viewMode() === 'alumno') {
       <div class="flex gap-4 items-start">
         <div class="flex-1 min-w-0 card overflow-x-auto">
+          @if (filtroEstado() === 'Todos') {
+            <p class="px-4 pt-3 text-xs text-gray-500">Solo alumnos con al menos una falta registrada hasta hoy. Quien no tiene marcas está en Sin registro.</p>
+          }
           <table class="data-table w-full text-sm">
             <thead>
               <tr>
@@ -210,10 +219,12 @@ import {
                     <p class="text-sm text-gray-700">{{ a.nivel }}</p>
                     <p class="text-xs text-gray-400">{{ a.gradoLabel }}</p>
                   </td>
-                  <td class="px-4 py-3 text-center font-bold" [ngClass]="a.nivelAlerta==='critico' ? 'text-red-600' : a.nivelAlerta==='alerta' ? 'text-amber-600' : 'text-gray-700'">{{ a.faltas }}</td>
-                  <td class="px-4 py-3 text-center text-amber-600 font-semibold">{{ a.tardanzas }}</td>
-                  <td class="px-4 py-3 text-center text-blue-600 font-semibold">{{ a.justificadas }}</td>
-                  <td class="px-4 py-3 text-center font-bold" [ngClass]="a.asistenciaPct >= 90 ? 'text-emerald-600' : a.asistenciaPct >= 75 ? 'text-amber-600' : 'text-red-600'">{{ a.asistenciaPct }}%</td>
+                  <td class="px-4 py-3 text-center font-bold" [ngClass]="a.nivelAlerta==='critico' ? 'text-red-600' : a.nivelAlerta==='alerta' ? 'text-amber-600' : 'text-gray-700'">{{ textoConteo(a, a.faltas) }}</td>
+                  <td class="px-4 py-3 text-center text-amber-600 font-semibold">{{ textoConteo(a, a.tardanzas) }}</td>
+                  <td class="px-4 py-3 text-center text-blue-600 font-semibold">{{ textoConteo(a, a.justificadas) }}</td>
+                  <td class="px-4 py-3 text-center font-bold" [ngClass]="claseAsistencia(a.asistenciaPct)">
+                    {{ textoAsistencia(a.asistenciaPct) }}
+                  </td>
                   <td class="px-4 py-3 text-center">
                     <span class="badge text-xs" [ngClass]="badgeEstado(a.nivelAlerta)">{{ labelEstado(a.nivelAlerta) }}</span>
                   </td>
@@ -241,10 +252,10 @@ import {
             </div>
             <div class="p-4 space-y-4 overflow-y-auto">
               <div class="grid grid-cols-4 gap-1 text-center text-xs">
-                <div class="bg-emerald-50 rounded p-2"><p class="text-gray-400">P</p><p class="font-bold text-emerald-600">{{ a.presentes }}</p></div>
-                <div class="bg-red-50 rounded p-2"><p class="text-gray-400">F</p><p class="font-bold text-red-600">{{ a.faltasInjustificadas }}</p></div>
-                <div class="bg-amber-50 rounded p-2"><p class="text-gray-400">T</p><p class="font-bold text-amber-600">{{ a.tardanzas }}</p></div>
-                <div class="bg-blue-50 rounded p-2"><p class="text-gray-400">J</p><p class="font-bold text-blue-600">{{ a.justificadas }}</p></div>
+                <div class="bg-emerald-50 rounded p-2"><p class="text-gray-400">P</p><p class="font-bold text-emerald-600">{{ textoConteo(a, a.presentes) }}</p></div>
+                <div class="bg-red-50 rounded p-2"><p class="text-gray-400">F</p><p class="font-bold text-red-600">{{ textoConteo(a, a.faltasInjustificadas) }}</p></div>
+                <div class="bg-amber-50 rounded p-2"><p class="text-gray-400">T</p><p class="font-bold text-amber-600">{{ textoConteo(a, a.tardanzas) }}</p></div>
+                <div class="bg-blue-50 rounded p-2"><p class="text-gray-400">J</p><p class="font-bold text-blue-600">{{ textoConteo(a, a.justificadas) }}</p></div>
               </div>
               <div>
                 <p class="text-xs font-semibold text-gray-600 mb-2">Calendario · {{ r.mesLabel }}</p>
@@ -252,7 +263,8 @@ import {
                   <div class="grid grid-cols-5 gap-1 mb-1">
                     @for (cel of sem; track cel.fecha) {
                       <div class="h-9 flex flex-col items-center justify-center rounded text-xs font-semibold"
-                        [ngClass]="celClass(cel.estado)">
+                        [ngClass]="cel.esFuturo ? 'bg-gray-50 text-gray-300 border border-dashed border-gray-200' : celClass(cel.estado)"
+                        [title]="cel.esFuturo ? 'Día futuro: no cuenta' : ''">
                         <span>{{ cel.dia }}</span>
                         <span class="text-[9px]">{{ cel.estado }}</span>
                       </div>
@@ -267,8 +279,12 @@ import {
     }
 
     @if (viewMode() === 'dia') {
+      <p class="text-xs text-gray-500 no-print">
+        Solo se cuentan faltas, tardanzas y justificaciones de días de clase hasta hoy.
+        Los días que aún no ocurren no entran en el mes.
+      </p>
       <div class="flex flex-wrap gap-2 no-print">
-        @for (d of r.diasEscolares; track d.fecha) {
+        @for (d of diasContables(r); track d.fecha) {
           @let cnt = r.resumenPorDia[d.fecha];
           @let total = cnt.F + cnt.T + cnt.J;
           <button (click)="toggleDia(d.fecha)"
@@ -425,10 +441,9 @@ export class AsistenciaControlComponent implements OnInit {
   alumnosFiltrados = computed(() => {
     const r = this.report();
     if (!r) return [];
-    let list = r.alumnos;
     const est = this.filtroEstado();
-    if (est !== 'Todos') list = list.filter((a) => a.nivelAlerta === est);
-    return list;
+    if (est === 'Todos') return r.alumnos.filter((a) => a.faltas > 0);
+    return r.alumnos.filter((a) => a.nivelAlerta === est);
   });
 
   eventosDelDia = computed((): ControlEventoDia[] => {
@@ -468,8 +483,10 @@ export class AsistenciaControlComponent implements OnInit {
     if (this.filtroNivel()) parts.push(this.filtroNivel());
     if (this.filtroGrado()) parts.push(this.filtroGrado());
     if (this.filtroSeccion()) parts.push(`Sec. ${this.filtroSeccion()}`);
-    const n = this.report()?.kpis.totalAlumnos ?? this.alumnosFiltrados().length;
-    return parts.length ? `${parts.join(' · ')} · ${n} alumnos` : `${n} alumnos`;
+    if (!this.report()) return parts.join(' · ');
+    const n = this.alumnosFiltrados().length;
+    const etiqueta = this.filtroEstado() === 'Todos' ? `${n} con faltas` : `${n} alumnos`;
+    return parts.length ? `${parts.join(' · ')} · ${etiqueta}` : etiqueta;
   }
 
   cargar(): void {
@@ -568,13 +585,34 @@ export class AsistenciaControlComponent implements OnInit {
   badgeEstado(e: NivelAlertaControl): string {
     if (e === 'critico') return 'badge-red';
     if (e === 'alerta') return 'badge-yellow';
+    if (e === 'sin_registro') return 'badge-gray';
     return 'badge-green';
   }
 
   labelEstado(e: NivelAlertaControl): string {
     if (e === 'critico') return 'Crítico';
     if (e === 'alerta') return 'Alerta';
+    if (e === 'sin_registro') return 'Sin registro';
     return 'Normal';
+  }
+
+  textoAsistencia(pct: number | null): string {
+    return pct == null ? '—' : `${pct}%`;
+  }
+
+  /** Conteo mensual; “—” si el alumno no tiene registro de asistencia en el mes. */
+  readonly textoConteo = (a: ControlReportAlumno, n: number): string =>
+    a.nivelAlerta === 'sin_registro' ? '—' : String(n);
+
+  claseAsistencia(pct: number | null): string {
+    if (pct == null) return 'text-gray-400';
+    if (pct >= 90) return 'text-emerald-600';
+    if (pct >= 75) return 'text-amber-600';
+    return 'text-red-600';
+  }
+
+  diasContables(r: ControlReportResponse) {
+    return r.diasEscolares.filter((d) => !d.esFuturo);
   }
 
   private buildFilters() {

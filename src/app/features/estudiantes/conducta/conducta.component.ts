@@ -156,7 +156,7 @@ import {
               @for (inc of incidentes(); track inc.id) {
                 <tr class="cursor-pointer"
                     [ngClass]="selId() === inc.id ? 'bg-indigo-50' : ''"
-                    (click)="selId.set(inc.id)">
+                    (click)="verIncidente(inc.id)">
                   <td>
                     <div class="font-medium text-gray-800 text-sm">{{ inc.alumno }}</div>
                     <div class="text-xs text-gray-400">{{ inc.grado }} "{{ inc.seccion }}"</div>
@@ -182,7 +182,7 @@ import {
                   </td>
                   <td>
                     <div class="flex gap-1">
-                      <button class="btn btn-icon" title="Ver detalle" (click)="$event.stopPropagation(); selId.set(inc.id)">
+                      <button class="btn btn-icon" title="Ver detalle" (click)="$event.stopPropagation(); verIncidente(inc.id)">
                         <span class="icon text-sm">visibility</span>
                       </button>
                       <button class="btn btn-icon text-red-400 hover:bg-red-50" title="Eliminar"
@@ -266,6 +266,13 @@ import {
               <div class="text-xs text-gray-400 font-semibold uppercase tracking-wide mb-1">Medida disciplinaria</div>
               <div class="bg-amber-50 rounded-lg p-3 text-sm text-amber-800 border border-amber-100">{{ inc.medida }}</div>
             </div>
+            @if (inc.observaciones && !editandoDetalle()) {
+              <div>
+                <div class="text-xs text-gray-400 font-semibold uppercase tracking-wide mb-1">Observaciones</div>
+                <div class="bg-gray-50 rounded-lg p-3 text-sm text-gray-700 border border-gray-100">{{ inc.observaciones }}</div>
+              </div>
+            }
+            @if (editandoDetalle()) {
             <!-- Estado selector -->
             <div>
               <div class="text-xs text-gray-400 font-semibold uppercase tracking-wide mb-1.5">Cambiar estado</div>
@@ -301,11 +308,18 @@ import {
                         [ngModel]="inc.observaciones"
                         (ngModelChange)="updateObs(inc.id, $event)"></textarea>
             </div>
+            }
           </div>
           <div class="px-4 py-3 border-t border-gray-100 shrink-0">
-            <button class="btn btn-primary w-full text-sm py-2" (click)="guardarDetalle(inc.id)">
-              <span class="icon text-base">save</span> Guardar cambios
-            </button>
+            @if (editandoDetalle()) {
+              <button class="btn btn-primary w-full text-sm py-2" (click)="guardarDetalle(inc.id)">
+                <span class="icon text-base">save</span> Guardar cambios
+              </button>
+            } @else {
+              <button class="btn btn-secondary w-full text-sm py-2" (click)="editandoDetalle.set(true)">
+                <span class="icon text-base">edit</span> Editar
+              </button>
+            }
           </div>
         </div>
       }
@@ -671,7 +685,13 @@ export class ConductaComponent implements OnInit {
   filtroTipo   = signal('todos');
   filtroEstado = signal('todos');
   filtroNivel  = signal('todos');
+  verIncidente(id: number): void {
+    this.editandoDetalle.set(false);
+    this.selId.set(id);
+  }
+
   selId        = signal<number | null>(null);
+  editandoDetalle = signal(false);
   selAlumnoId  = signal<number | null>(null);
   drawerRegistroVisible = signal(false);
   toast        = signal<{ msg: string; tipo: 'ok' | 'err' } | null>(null);

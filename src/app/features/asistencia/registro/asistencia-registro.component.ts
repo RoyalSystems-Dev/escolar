@@ -40,6 +40,14 @@ function mesDe(fecha: string): string {
   return fecha.slice(0, 7);
 }
 
+function esLunesAViernes(fecha: string): boolean {
+  const iso = fecha.slice(0, 10);
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return false;
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return dow >= 1 && dow <= 5;
+}
+
 @Component({
   selector: 'app-asistencia-registro',
   standalone: true,
@@ -63,7 +71,8 @@ function mesDe(fecha: string): string {
             <span class="icon text-green-500 text-base mr-1">done_all</span> Todos Presentes
           </button>
           <button class="btn btn-primary" (click)="guardar()"
-            [disabled]="!puedeRegistrar() || svc.saving() || !registros().length">
+            [disabled]="!puedeRegistrar() || svc.saving() || !registros().length"
+            [title]="bloqueoRegistro() || ''">
             <span class="icon text-base mr-1">save</span>
             {{ svc.saving() ? 'Guardando...' : 'Guardar' }}
           </button>
@@ -161,6 +170,13 @@ function mesDe(fecha: string): string {
                 </div>
               </div>
             </div>
+
+            @if (bloqueoRegistro() && registros().length) {
+              <div class="rounded-xl px-4 py-3 text-sm bg-slate-50 border border-slate-200 text-slate-700">
+                <span class="icon icon-sm align-middle mr-1">info</span>
+                {{ bloqueoRegistro() }}
+              </div>
+            }
 
             @if (avisoDia()) {
               <div class="rounded-xl px-4 py-3 text-sm"
@@ -291,7 +307,7 @@ function mesDe(fecha: string): string {
                     [ngClass]="claseCelda(celda)"
                     (click)="seleccionarDia(celda.fecha)">
                     {{ celda.dia }}
-                    @if (celda.esDiaClase && celda.totalAlumnos > 0) {
+                    @if (celda.esDiaClase && celda.totalAlumnos > 0 && !esFechaFutura(celda.fecha)) {
                       <span class="absolute bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full"
                         [ngClass]="celda.registrado ? 'bg-emerald-500' : 'bg-amber-400'"></span>
                     }
@@ -411,7 +427,7 @@ export class AsistenciaRegistroComponent implements OnInit {
       return {
         tipo: 'info' as const,
         icon: 'weekend',
-        texto: 'Fin de semana — no corresponde registrar asistencia',
+        texto: 'Fin de semana — la asistencia solo se registra de lunes a viernes',
       };
     }
     if (nav?.fueraDePeriodo) {
@@ -506,7 +522,36 @@ export class AsistenciaRegistroComponent implements OnInit {
   }
 
   puedeRegistrar(): boolean {
-    return !!(this.filtrosCompletos() && this.navegacion()?.esDiaClase && !this.svc.loading());
+    return !!(
+      this.filtrosCompletos() &&
+      esLunesAViernes(this.filtros().fecha) &&
+      this.navegacion()?.esDiaClase &&
+      !this.svc.loading()
+    );
+  }
+
+  /** Motivo por el que Guardar / edición están deshabilitados (día no hábil). */
+  bloqueoRegistro(): string | null {
+    if (!this.filtrosCompletos()) return null;
+    if (!esLunesAViernes(this.filtros().fecha)) {
+      return 'La asistencia solo se registra de lunes a viernes.';
+    }
+    if (this.svc.loading()) return null;
+    const nav = this.navegacion();
+    if (!nav || nav.esDiaClase) return null;
+    if (this.feriadoDelDia()) {
+      return `Hoy es feriado (${this.feriadoDelDia()!.nombre}). Elija un día hábil en el calendario.`;
+    }
+    if (nav.esFinDeSemana) {
+      return 'La asistencia solo se registra de lunes a viernes.';
+    }
+    if (nav.fueraDePeriodo) {
+      const p = nav.periodoActual;
+      return p
+        ? `La fecha seleccionada está fuera del periodo ${p.nombre} (${p.inicio} — ${p.fin}).`
+        : 'La fecha está fuera del periodo académico vigente.';
+    }
+    return 'Este día no permite registrar asistencia.';
   }
 
   irDia(fecha: string): void {
@@ -528,6 +573,11 @@ export class AsistenciaRegistroComponent implements OnInit {
     if (!mes) return;
     this.mesVisible.set(mes);
     this.cargarCalendario();
+  }
+
+  esFechaFutura(fecha: string): boolean {
+    const hoy = this.calendario()?.fechaHoy;
+    return !!hoy && fecha > hoy;
   }
 
   claseCelda(celda: DailyRegisterCalendarDay): Record<string, boolean> {
@@ -596,6 +646,10 @@ export class AsistenciaRegistroComponent implements OnInit {
   }
 
   guardar(): void {
+    if (!esLunesAViernes(this.filtros().fecha)) {
+      this.mostrarToast('La asistencia solo se registra de lunes a viernes.', 'error');
+      return;
+    }
     if (!this.puedeRegistrar() || !this._registros().length) return;
     if (this.modoDocente() && !this.esSalonPermitido(this.filtros())) {
       this.mostrarToast('No tienes permiso para guardar asistencia en este salón.', 'error');

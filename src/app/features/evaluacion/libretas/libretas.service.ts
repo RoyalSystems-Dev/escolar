@@ -25,6 +25,9 @@ export class LibretasService {
     if (filters.estado && filters.estado !== 'todos') {
       params = params.set('estado', filters.estado);
     }
+    if (filters.busqueda?.trim()) {
+      params = params.set('busqueda', filters.busqueda.trim());
+    }
     return this.http.get<LibretaListResponse>(this.base, { params }).pipe(
       catchError((err) => throwError(() => err)),
       finalize(() => this.loading.set(false)),

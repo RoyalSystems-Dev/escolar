@@ -103,7 +103,7 @@ import {
                 <td class="px-4 py-3 text-right whitespace-nowrap">
                   <button class="btn btn-secondary btn-sm mr-1" (click)="abrirModal(s)">Editar</button>
                   <button class="btn btn-ghost btn-sm text-red-500" (click)="eliminar(s)"
-                    [disabled]="s.estado === 'inactivo'">Eliminar</button>
+                    [disabled]="s.estado === 'inactivo'">Inactivar</button>
                 </td>
               </tr>
             }
@@ -461,15 +461,19 @@ export class MaestrosSedesComponent implements OnInit {
         this.mostrarToast(editId ? 'Sede actualizada' : 'Sede creada', 'ok');
         this.cargar();
       },
-      error: (err) => this.mostrarToast(err.message, 'error'),
+      error: (err) => {
+        const msg = err?.message || 'No se pudo guardar la sede.';
+        this.errorForm.set(msg);
+        this.mostrarToast(msg, 'error');
+      },
     });
   }
 
   eliminar(sede: MaestroSedeItem): void {
-    if (!confirm(`¿Eliminar la sede "${sede.nombre}"?`)) return;
+    if (!confirm(`¿Inactivar la sede "${sede.nombre}"? Seguirá en el listado como inactiva.`)) return;
     this.svc.remove(sede.id).subscribe({
       next: () => {
-        this.mostrarToast('Sede eliminada', 'ok');
+        this.mostrarToast('Sede inactivada', 'ok');
         this.cargar();
       },
       error: (err) => this.mostrarToast(err.message, 'error'),

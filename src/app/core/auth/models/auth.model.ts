@@ -31,6 +31,10 @@ export interface AuthUser {
   esAdmin?: boolean;
   /** IE asignada al usuario (null para SIAGIE u operadores sin sede fija). */
   institutionId?: number | null;
+  institutionNombre?: string | null;
+  institutionSiglas?: string | null;
+  /** Nombre de la sede/local asignado al usuario IE. */
+  sedeNombre?: string | null;
   sedeId?: string;
   estado: 'activo' | 'inactivo' | 'bloqueado';
   ultimoAcceso?: Date;

@@ -3,6 +3,27 @@ export interface DocumentoRequerido {
   obligatorio: boolean;
 }
 
+export const MENSAJE_REQUISITOS_SIN_DATOS =
+  'No se procesa por falta de datos de requisitos de matrícula.';
+
+/** Número, archivo o un estado distinto de pendiente. El tipo del catálogo y la fecha sola no cuentan. */
+export function requisitoTieneDato(doc: {
+  numero?: string | null;
+  estado?: string | null;
+  imagenUrl?: string | null;
+  archivo?: unknown;
+}): boolean {
+  const numero = (doc.numero ?? '').trim();
+  const imagen = (doc.imagenUrl ?? '').trim();
+  return (
+    numero.length > 0 ||
+    imagen.length > 0 ||
+    !!doc.archivo ||
+    doc.estado === 'entregado' ||
+    doc.estado === 'vencido'
+  );
+}
+
 export const DOCUMENTOS_REQUISITOS: Record<string, DocumentoRequerido[]> = {
   '1° Inicial': [
     { tipo: 'Partida de Nacimiento', obligatorio: true },

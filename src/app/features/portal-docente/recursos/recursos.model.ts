@@ -216,11 +216,27 @@ export function uploadTipoForFile(file: File, fallback = 'clase'): string {
   return fallback;
 }
 
+export function urlPublicable(value: string): boolean {
+  const raw = value.trim();
+  if (!raw) return false;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export function resourceFileUrl(path: string): string {
   if (!path) return '';
   if (path.startsWith('http://') || path.startsWith('https://')) return path;
   const base = environment.apiUrl.replace(/\/api\/v1\/?$/, '');
-  return `${base}${path.startsWith('/') ? path : `/${path}`}`;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  const encoded = normalized
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  return `${base}${encoded}`;
 }
 
 export function formatBytes(bytes: number): string {

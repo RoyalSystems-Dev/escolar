@@ -4,6 +4,7 @@ import { NgClass } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { AuthService } from '../../../core/auth/services/auth.service';
 import { LayoutService } from '../../../core/layout/services/layout.service';
+import { OverlayPortalDirective } from '../../../core/overlay/overlay-portal.directive';
 import {
   StudentWithdrawal,
   StudentWithdrawalContext,
@@ -17,7 +18,7 @@ import { retiroFormularioListo, validarRetiroForm } from './retiro-form.validati
 @Component({
   selector: 'app-retiro-estudiante',
   standalone: true,
-  imports: [FormsModule, NgClass],
+  imports: [FormsModule, NgClass, OverlayPortalDirective],
   template: `
     <div class="space-y-5 animate-fade-in">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -104,7 +105,7 @@ import { retiroFormularioListo, validarRetiroForm } from './retiro-form.validati
               [min]="fechaMin()"
               [max]="fechaMax()"
             />
-            @if (errores().fechaRetiro) {
+            @if (mostrarErroresForm() && errores().fechaRetiro) {
               <p class="text-xs text-red-600 mt-1">{{ errores().fechaRetiro }}</p>
             }
           </div>
@@ -116,7 +117,7 @@ import { retiroFormularioListo, validarRetiroForm } from './retiro-form.validati
                 <option [value]="m">{{ m }}</option>
               }
             </select>
-            @if (errores().motivo) {
+            @if (mostrarErroresForm() && errores().motivo) {
               <p class="text-xs text-red-600 mt-1">{{ errores().motivo }}</p>
             }
           </div>
@@ -130,7 +131,7 @@ import { retiroFormularioListo, validarRetiroForm } from './retiro-form.validati
               maxlength="800"
               placeholder="Describa el sustento documental o administrativo del retiro"
             ></textarea>
-            @if (errores().sustento) {
+            @if (mostrarErroresForm() && errores().sustento) {
               <p class="text-xs text-red-600 mt-1">{{ errores().sustento }}</p>
             }
           </div>
@@ -142,7 +143,7 @@ import { retiroFormularioListo, validarRetiroForm } from './retiro-form.validati
           <button
             class="btn btn-primary"
             [disabled]="!puedeRegistrar() || svc.saving()"
-            (click)="confirmarRetiro()"
+            (click)="abrirModalConfirmacion()"
           >
             {{ svc.saving() ? 'Registrando…' : 'Registrar retiro' }}
           </button>
@@ -202,6 +203,66 @@ import { retiroFormularioListo, validarRetiroForm } from './retiro-form.validati
           </table>
         }
       </div>
+
+      @if (modalConfirmacion()) {
+        <div
+          appOverlayPortal
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          (click)="cerrarModalConfirmacion()"
+        >
+          <div
+            class="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-scale-in"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="retiro-modal-title"
+            (click)="$event.stopPropagation()"
+          >
+            <div class="px-6 py-5 border-b">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl bg-rose-100 flex items-center justify-center shrink-0">
+                  <span class="icon text-rose-600" style="font-size:24px">person_off</span>
+                </div>
+                <div>
+                  <h3 id="retiro-modal-title" class="font-bold text-gray-900 text-lg">Confirmar retiro</h3>
+                  @if (seleccionado(); as st) {
+                    <p class="text-xs text-gray-400 mt-0.5">{{ st.apellidos }}, {{ st.nombres }} · {{ st.codigo }}</p>
+                  }
+                </div>
+              </div>
+            </div>
+            <div class="px-6 py-5 space-y-4">
+              <p class="text-sm text-gray-600">
+                ¿Desea registrar el retiro de este estudiante? La vacante en el salón se liberará y las calificaciones
+                e historial se conservarán.
+              </p>
+              @if (seleccionado(); as st) {
+                <div class="rounded-xl bg-gray-50 border border-gray-100 px-4 py-3 text-sm space-y-1">
+                  <div><span class="text-gray-500">Grado / sección:</span> {{ st.gradoLabel }} "{{ st.seccion }}"</div>
+                  <div><span class="text-gray-500">Fecha de retiro:</span> {{ fechaRetiro() }}</div>
+                  <div><span class="text-gray-500">Motivo:</span> {{ motivo() }}</div>
+                </div>
+              }
+              <div class="flex gap-2 bg-amber-50 rounded-xl p-3 text-xs text-amber-800 border border-amber-100">
+                <span class="icon text-amber-500 shrink-0" style="font-size:16px">warning</span>
+                Esta acción actualiza el estado de matrícula a retirado. Verifique los datos antes de confirmar.
+              </div>
+            </div>
+            <div class="flex gap-3 px-6 py-4 border-t">
+              <button type="button" class="btn btn-secondary flex-1" (click)="cerrarModalConfirmacion()">
+                Cancelar
+              </button>
+              <button
+                type="button"
+                class="btn btn-danger flex-1"
+                [disabled]="svc.saving()"
+                (click)="ejecutarRetiro()"
+              >
+                {{ svc.saving() ? 'Registrando…' : 'Sí, registrar retiro' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
 })
@@ -220,6 +281,8 @@ export class RetiroEstudianteComponent implements OnInit {
   readonly seleccionado = signal<ApiExpediente | null>(null);
   readonly elegibilidad = signal<StudentWithdrawalEligibility | null>(null);
   readonly retiros = signal<StudentWithdrawal[]>([]);
+  readonly modalConfirmacion = signal(false);
+  readonly mostrarErroresForm = signal(false);
 
   busquedaEstudiante = '';
   busquedaLista = '';
@@ -330,12 +393,23 @@ export class RetiroEstudianteComponent implements OnInit {
     );
   }
 
-  confirmarRetiro(): void {
-    const student = this.seleccionado();
-    if (!student || !this.puedeRegistrar()) return;
-    if (!window.confirm(`¿Confirma el retiro de ${student.apellidos}, ${student.nombres}? La vacante se liberará y el historial se conservará.`)) {
+  abrirModalConfirmacion(): void {
+    if (!this.puedeRegistrar()) {
+      this.mostrarErroresForm.set(true);
       return;
     }
+    this.mostrarErroresForm.set(false);
+    this.modalConfirmacion.set(true);
+  }
+
+  cerrarModalConfirmacion(): void {
+    if (this.svc.saving()) return;
+    this.modalConfirmacion.set(false);
+  }
+
+  ejecutarRetiro(): void {
+    const student = this.seleccionado();
+    if (!student || !this.puedeRegistrar()) return;
     const key = crypto.randomUUID();
     this.svc.register(student.id, {
       fechaRetiro: this.fechaRetiro(),
@@ -344,14 +418,11 @@ export class RetiroEstudianteComponent implements OnInit {
     }, key).subscribe({
       next: (res) => {
         this.svc.saving.set(false);
+        this.modalConfirmacion.set(false);
         this.success.set(
           `Retiro registrado. Vacantes disponibles en el salón: ${res.vacantesDisponiblesDespues}. Notas conservadas: ${res.notasConservadas}.`,
         );
-        this.fechaRetiro.set('');
-        this.motivo.set('');
-        this.sustento.set('');
-        this.seleccionado.set(null);
-        this.elegibilidad.set(null);
+        this.limpiarFormularioRetiro();
         this.cargarLista();
         this.filtrarEstudiantes();
       },
@@ -360,6 +431,17 @@ export class RetiroEstudianteComponent implements OnInit {
         this.error.set(httpErrorMessage(err, 'No se pudo registrar el retiro'));
       },
     });
+  }
+
+  private limpiarFormularioRetiro(): void {
+    this.fechaRetiro.set('');
+    this.motivo.set('');
+    this.sustento.set('');
+    this.seleccionado.set(null);
+    this.elegibilidad.set(null);
+    this.busquedaEstudiante = '';
+    this.mostrarErroresForm.set(false);
+    this.error.set(null);
   }
 
   private precargarEstudiante(id: number): void {

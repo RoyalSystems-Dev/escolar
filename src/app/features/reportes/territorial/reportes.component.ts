@@ -1,7 +1,17 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { AuthService } from '../../../core/auth/services/auth.service';
+import { LayoutService } from '../../../core/layout/services/layout.service';
 import {
   ReporteColumn,
   ReporteFilters,
@@ -15,6 +25,10 @@ import {
   TerritorialReportesService,
   triggerFileDownload,
 } from './reportes.service';
+import {
+  DirectorioInstitucionesService,
+  InstitucionDirectorio,
+} from '../../instituciones/directorio-instituciones.service';
 
 @Component({
   selector: 'app-territorial-reportes',
@@ -97,11 +111,65 @@ import {
             <label class="form-label mb-1 block">Mes asistencia</label>
             <input class="form-input" type="month" [ngModel]="filtro().mes" (ngModelChange)="setFiltro('mes', $event)">
           </div>
-          <div class="sm:col-span-2">
-            <label class="form-label mb-1 block">Buscar IE</label>
-            <input class="form-input" placeholder="Institución, DRE, UGEL..."
-              [ngModel]="filtro().busqueda" (ngModelChange)="setFiltro('busqueda', $event)">
-          </div>
+          @if (puedeBuscarInstituciones()) {
+            <div class="sm:col-span-2 relative">
+              <label class="form-label mb-1 block" for="territorial-buscar-ie">Buscar IE (SIAGIE)</label>
+              <div class="input-search-wrap">
+                <input
+                  #buscarIeInput
+                  id="page-search-input"
+                  class="form-input"
+                  type="search"
+                  autocomplete="off"
+                  placeholder="Nombre, siglas, modular, UGEL, DRE…"
+                  [ngModel]="filtro().busqueda ?? ''"
+                  (ngModelChange)="onBusquedaIeChange($event)"
+                  (focus)="buscarIePanel.set(true)"
+                  (blur)="onBuscarIeBlur()"
+                  (keydown.enter)="onBuscarIeEnter()"
+                />
+                <button
+                  type="button"
+                  class="input-search-wrap__icon input-search-wrap__trigger"
+                  title="Buscar institución"
+                  aria-label="Buscar institución"
+                  (click)="enfocarBuscarIe()"
+                >
+                  <span class="icon icon-sm">search</span>
+                </button>
+              </div>
+              @if (buscarIePanel() && institucionesSugeridas().length) {
+                <div
+                  class="absolute z-20 top-full left-0 right-0 mt-1 border border-gray-200 rounded-lg bg-white shadow-lg max-h-56 overflow-y-auto"
+                  (mousedown)="$event.preventDefault()"
+                >
+                  @for (ie of institucionesSugeridas(); track ie.id) {
+                    <button
+                      type="button"
+                      class="w-full text-left px-3 py-2.5 hover:bg-indigo-50 border-b border-gray-50 last:border-0"
+                      (click)="seleccionarInstitucionDirectorio(ie)"
+                    >
+                      <div class="flex items-start gap-2">
+                        <span class="badge badge-indigo text-[10px] shrink-0">{{ ie.siglas }}</span>
+                        <div class="min-w-0">
+                          <div class="text-sm font-medium text-gray-900 line-clamp-2">{{ ie.nombre }}</div>
+                          <div class="text-[11px] text-gray-500 mt-0.5">
+                            @if (ie.codigoModular) { Mod. {{ ie.codigoModular }} · }
+                            {{ ie.ugel }}
+                          </div>
+                        </div>
+                        <span class="text-[11px] text-gray-500 tabular-nums shrink-0">{{ ie.alumnos }} al.</span>
+                      </div>
+                    </button>
+                  }
+                </div>
+              } @else if (buscarIePanel() && directorioCargado() && !(filtro().busqueda ?? '').trim()) {
+                <p class="text-xs text-gray-400 mt-1">Escriba para filtrar entre {{ instituciones().length }} instituciones.</p>
+              } @else if (buscarIePanel() && directorioCargado() && institucionesSugeridas().length === 0) {
+                <p class="text-xs text-amber-600 mt-1">Sin coincidencias en el directorio.</p>
+              }
+            </div>
+          }
         </div>
       </div>
 
@@ -124,7 +192,7 @@ import {
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100">
-              @for (row of items(); track $index) {
+              @for (row of itemsVista(); track $index) {
                 <tr class="hover:bg-gray-50">
                   @for (col of columns(); track col.key) {
                     <td class="px-4 py-2.5 text-gray-700">{{ formatCell(row, col) }}</td>
@@ -150,6 +218,23 @@ import {
 export class TerritorialReportesComponent implements OnInit {
   readonly svc = inject(TerritorialReportesService);
   private readonly auth = inject(AuthService);
+  private readonly layout = inject(LayoutService);
+  private readonly directorio = inject(DirectorioInstitucionesService);
+  private readonly buscarIeInput = viewChild<ElementRef<HTMLInputElement>>('buscarIeInput');
+
+  readonly puedeBuscarInstituciones = computed(() => this.auth.isSiagie());
+  readonly instituciones = signal<InstitucionDirectorio[]>([]);
+  readonly directorioCargado = signal(false);
+  readonly buscarIePanel = signal(false);
+
+  constructor() {
+    effect(() => {
+      if (!this.puedeBuscarInstituciones()) return;
+      const token = this.layout.focusMainSearchToken();
+      if (token === 0) return;
+      queueMicrotask(() => this.enfocarBuscarIe());
+    });
+  }
 
   readonly context = signal<ReporteTerritorialContext | null>(null);
   readonly meta = signal<ReporteMeta | null>(null);
@@ -172,6 +257,36 @@ export class TerritorialReportesComponent implements OnInit {
     return ctx?.alcance.nivel === 'MINEDU' || ctx?.alcance.consolidado;
   });
 
+  readonly institucionesSugeridas = computed(() => {
+    const q = (this.filtro().busqueda ?? '').trim().toLowerCase();
+    const list = this.instituciones();
+    if (!list.length) return [];
+    const filtrar = (ie: InstitucionDirectorio) => {
+      if (!q) return true;
+      const haystack = [
+        ie.nombre,
+        ie.siglas,
+        ie.codigoModular,
+        ie.ugel,
+        ie.dre,
+        ie.distrito,
+      ]
+        .join(' ')
+        .toLowerCase();
+      return q.split(/\s+/).filter(Boolean).every((t) => haystack.includes(t));
+    };
+    return list.filter(filtrar).slice(0, 25);
+  });
+
+  readonly itemsVista = computed(() => {
+    const q = (this.filtro().busqueda ?? '').trim().toLowerCase();
+    const rows = this.items();
+    if (!q || !this.puedeBuscarInstituciones()) return rows;
+    return rows.filter((row) =>
+      Object.values(row).some((v) => v != null && String(v).toLowerCase().includes(q)),
+    );
+  });
+
   readonly totalesEntries = computed(() => {
     const totales = this.meta()?.totales ?? {};
     const labels: Record<string, string> = {
@@ -192,6 +307,18 @@ export class TerritorialReportesComponent implements OnInit {
 
   ngOnInit(): void {
     this.cargarContexto();
+    if (this.puedeBuscarInstituciones()) {
+      this.directorio.instituciones().subscribe({
+        next: (list) => {
+          this.instituciones.set(list);
+          this.directorioCargado.set(true);
+        },
+        error: () => {
+          this.instituciones.set([]);
+          this.directorioCargado.set(true);
+        },
+      });
+    }
   }
 
   private cargarContexto(): void {
@@ -228,6 +355,39 @@ export class TerritorialReportesComponent implements OnInit {
 
   setFiltro<K extends keyof ReporteFilters>(key: K, value: ReporteFilters[K]): void {
     this.filtro.update((f) => ({ ...f, [key]: value || undefined, page: 1 }));
+  }
+
+  onBusquedaIeChange(value: string): void {
+    this.setFiltro('busqueda', value);
+    this.buscarIePanel.set(true);
+  }
+
+  onBuscarIeBlur(): void {
+    setTimeout(() => this.buscarIePanel.set(false), 150);
+  }
+
+  seleccionarInstitucionDirectorio(ie: InstitucionDirectorio): void {
+    this.setFiltro('busqueda', ie.nombre);
+    this.buscarIePanel.set(false);
+    this.cargar();
+  }
+
+  enfocarBuscarIe(): void {
+    if (!this.puedeBuscarInstituciones()) return;
+    const el = this.buscarIeInput()?.nativeElement;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    el.focus();
+    this.buscarIePanel.set(true);
+  }
+
+  onBuscarIeEnter(): void {
+    const first = this.institucionesSugeridas()[0];
+    if (first && (this.filtro().busqueda ?? '').trim()) {
+      this.seleccionarInstitucionDirectorio(first);
+      return;
+    }
+    this.cargar();
   }
 
   puedeExportar(): boolean {

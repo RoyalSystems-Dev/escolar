@@ -437,16 +437,8 @@ export class ExpedientesService {
     );
   }
 
-  syncRequisitosMatricula(studentId: number) {
-    return this.api.syncRequisitos(studentId).pipe(
-      tap((item) => {
-        const mapped = fromApi(item);
-        this._estudiantes.update((list) =>
-          list.map((e) => (e.id === mapped.id ? mapped : e)),
-        );
-      }),
-      map(fromApi),
-    );
+  syncRequisitosMatricula(studentId: number, requisitos: { tipo: string; obligatorio: boolean }[]) {
+    return this.api.syncRequisitos(studentId, requisitos);
   }
 
   loadStudentDocuments(studentId: number): Observable<ApiStudentDocumentsResponse> {

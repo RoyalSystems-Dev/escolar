@@ -59,7 +59,12 @@ body {
 .form-group { display: flex; flex-direction: column; gap: 4px; }
 .form-label { font-size: 13px; font-weight: 500; color: #374151; }
 .form-input, .form-select, .form-textarea {
-  width: 100%; padding: 9px 12px; font-size: 14px; border: 1.5px solid #e2e8f0;
+  width: 100%;
+  padding-top: 9px;
+  padding-bottom: 9px;
+  padding-left: 12px;
+  padding-right: 12px;
+  font-size: 14px; border: 1.5px solid #e2e8f0;
   border-radius: 8px; background: #fff; color: #111827; outline: none;
   transition: border-color 160ms, box-shadow 160ms; }
 .form-input:focus, .form-select:focus, .form-textarea:focus {
@@ -72,6 +77,81 @@ body {
 .form-textarea { resize: vertical; min-height: 80px; }
 .form-error { font-size: 12px; color: #ef4444; }
 .form-hint  { font-size: 12px; color: #9ca3af; }
+
+/** Icono a la izquierda (filtros, login, etc.). Debe ir después de .form-input para ganar en cascada. */
+.input-icon-wrap {
+  position: relative;
+  min-width: 0;
+  > .icon,
+  .input-icon-wrap__icon {
+    pointer-events: none;
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #9ca3af;
+    line-height: 1;
+    z-index: 1;
+  }
+  .form-input,
+  .form-select {
+    padding-left: 2.625rem;
+  }
+  .form-select {
+    padding-right: 32px;
+  }
+}
+
+/** Compatibilidad con utilidades pl-10/pr-10 en plantillas (styles.scss carga tras Tailwind). */
+.form-input.pl-10,
+.form-select.pl-10 {
+  padding-left: 2.625rem;
+}
+.form-input.pr-10 {
+  padding-right: 2.625rem;
+}
+.form-select.pl-10 {
+  padding-right: 32px;
+}
+.form-select.pr-10 {
+  padding-right: 32px;
+}
+
+/** Búsqueda con icono a la derecha (no solapa el placeholder). */
+.input-search-wrap {
+  position: relative;
+  min-width: 0;
+  .form-input {
+    padding-left: 12px;
+    padding-right: 2.75rem;
+  }
+}
+.input-search-wrap__icon {
+  pointer-events: none;
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #9ca3af;
+  line-height: 1;
+}
+.input-search-wrap__trigger {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  &:hover {
+    color: #6366f1;
+    background: rgba(99, 102, 241, 0.08);
+  }
+}
 .input-error { border-color: #f87171 !important; box-shadow: 0 0 0 3px rgba(239,68,68,.1) !important; }
 
 /* Alias retrocompatible usado en maestros */

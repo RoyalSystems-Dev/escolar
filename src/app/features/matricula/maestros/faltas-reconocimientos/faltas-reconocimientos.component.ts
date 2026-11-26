@@ -397,7 +397,11 @@ export class MaestrosFaltasReconocimientosComponent implements OnInit {
         this.mostrarToast(editId ? 'Tipo actualizado' : 'Tipo creado', 'ok');
         this.cargar();
       },
-      error: (err) => this.mostrarToast(err.message, 'error'),
+      error: (err) => {
+        const msg = err?.message || 'No se pudo guardar el tipo.';
+        this.errorFormTipo.set(msg);
+        this.mostrarToast(msg, 'error');
+      },
     });
   }
 

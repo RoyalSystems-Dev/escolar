@@ -43,6 +43,7 @@ export interface AnioEscolarCatalogoItem {
   estado?: string;
   fechaInicio?: string;
   fechaFin?: string;
+  vigente?: boolean;
 }
 
 export interface DividirPeriodosPayload {

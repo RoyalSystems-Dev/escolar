@@ -2,6 +2,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { LayoutService } from '../../../core/layout/services/layout.service';
+import { TenantContextService } from '../../../core/tenant/tenant-context.service';
 import { isoToDisplay } from '../../../core/api/date.util';
 import { InstitucionalService } from '../../administracion/institucional/institucional.service';
 import { Nivel } from '../../administracion/institucional/institucional.model';
@@ -14,6 +15,7 @@ import {
   EventoEstado,
   EventoItem,
   EventoTipo,
+  labelEstadoEvento,
   MESES_EVENTOS,
   TIPOS_EVENTO,
 } from './eventos.model';
@@ -34,17 +36,23 @@ import {
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 class="text-2xl font-bold text-gray-900">Eventos</h2>
-          <p class="text-sm text-gray-400 mt-0.5">Calendario y gestión de actividades institucionales</p>
+          <p class="text-sm text-gray-400 mt-0.5">Eventos de la institución activa</p>
         </div>
         <div class="flex gap-2">
           <button class="btn btn-secondary btn-sm" (click)="cargar()">
             <span class="icon icon-sm">refresh</span> Actualizar
           </button>
-          <button class="btn btn-primary btn-sm" (click)="abrirModal()">
+          <button class="btn btn-primary btn-sm" (click)="abrirModal()" [disabled]="tenant.requiresSelection()">
             <span class="icon icon-sm">add</span> Nuevo evento
           </button>
         </div>
       </div>
+
+      @if (tenant.requiresSelection()) {
+        <div class="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 text-sm">
+          Seleccione una institución en la barra superior para gestionar eventos y cambiar estados.
+        </div>
+      }
 
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
         @for (kpi of kpis(); track kpi.label) {
@@ -70,12 +78,12 @@ import {
       </div>
 
       <div class="card p-4 space-y-4">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>
             <label class="form-label">Mes</label>
-            <div class="relative mt-1">
-              <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">calendar_month</span>
-              <select class="form-select pl-10 bg-gray-50 w-full" [ngModel]="filtro().mes" (ngModelChange)="setFiltro('mes', $event)">
+            <div class="input-icon-wrap mt-1">
+              <span class="icon icon-sm text-gray-400">calendar_month</span>
+              <select class="form-select bg-gray-50 w-full" [ngModel]="filtro().mes" (ngModelChange)="setFiltro('mes', $event)">
                 @for (m of meses; track m.value) {
                   <option [ngValue]="m.value">{{ m.label }}</option>
                 }
@@ -84,9 +92,9 @@ import {
           </div>
           <div>
             <label class="form-label">Tipo</label>
-            <div class="relative mt-1">
-              <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">category</span>
-              <select class="form-select pl-10 bg-gray-50 w-full" [ngModel]="filtro().tipo" (ngModelChange)="setFiltro('tipo', $event)">
+            <div class="input-icon-wrap mt-1">
+              <span class="icon icon-sm text-gray-400">category</span>
+              <select class="form-select bg-gray-50 w-full" [ngModel]="filtro().tipo" (ngModelChange)="setFiltro('tipo', $event)">
                 @for (t of tipos; track t.value) {
                   <option [ngValue]="t.value">{{ t.label }}</option>
                 }
@@ -95,37 +103,49 @@ import {
           </div>
           <div>
             <label class="form-label">Destinatarios</label>
-            <div class="relative mt-1">
-              <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">groups</span>
-              <select class="form-select pl-10 bg-gray-50 w-full" [ngModel]="filtro().destinatarios" (ngModelChange)="setFiltro('destinatarios', $event)">
+            <div class="input-icon-wrap mt-1">
+              <span class="icon icon-sm text-gray-400">groups</span>
+              <select class="form-select bg-gray-50 w-full" [ngModel]="filtro().destinatarios" (ngModelChange)="setFiltro('destinatarios', $event)">
                 @for (d of destinatarios; track d.value) {
                   <option [ngValue]="d.value">{{ d.label }}</option>
                 }
               </select>
             </div>
           </div>
-          <div>
+        </div>
+        <div class="flex flex-col lg:flex-row gap-4 lg:items-end">
+          <div class="w-full lg:w-56 shrink-0">
             <label class="form-label">Estado</label>
-            <div class="relative mt-1">
-              <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">flag</span>
-              <select class="form-select pl-10 bg-gray-50 w-full" [ngModel]="filtro().estado" (ngModelChange)="setFiltro('estado', $event)">
+            <div class="input-icon-wrap mt-1">
+              <span class="icon icon-sm text-gray-400">flag</span>
+              <select
+                class="form-select bg-gray-50 w-full"
+                [ngModel]="filtro().estado"
+                (ngModelChange)="setFiltro('estado', $event)"
+              >
                 @for (e of estados; track e.value) {
                   <option [ngValue]="e.value">{{ e.label }}</option>
                 }
               </select>
             </div>
           </div>
-        </div>
-        <div>
-          <label class="form-label">Buscar evento</label>
-          <div class="relative mt-1">
-            <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">search</span>
-            <input
-              class="form-input pl-10 w-full bg-gray-50"
-              placeholder="Título, lugar, responsable o descripción..."
-              [ngModel]="filtro().busqueda"
-              (ngModelChange)="setFiltro('busqueda', $event)"
-            />
+          <div class="flex-1 min-w-0">
+            <label class="form-label">Buscar evento</label>
+            <div class="input-icon-wrap mt-1">
+              <span class="icon icon-sm text-gray-400">search</span>
+              <input
+                class="form-input w-full bg-gray-50"
+                placeholder="Título, lugar, responsable, estado..."
+                [ngModel]="filtro().busqueda"
+                (ngModelChange)="setFiltro('busqueda', $event)"
+              />
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 pb-0.5">
+            @if (hayFiltrosActivos()) {
+              <button type="button" class="btn btn-ghost btn-sm" (click)="limpiarFiltros()">Limpiar filtros</button>
+            }
+            <p class="text-xs text-gray-400 whitespace-nowrap">{{ eventosFiltrados().length }} evento(s)</p>
           </div>
         </div>
       </div>
@@ -391,6 +411,7 @@ import {
 })
 export class EventosComponent implements OnInit {
   private readonly layout = inject(LayoutService);
+  readonly tenant = inject(TenantContextService);
   readonly svc = inject(EventosService);
   private readonly institucional = inject(InstitucionalService);
 
@@ -445,11 +466,19 @@ export class EventosComponent implements OnInit {
     }
     const q = this.filtro().busqueda.toLowerCase().trim();
     if (q) {
-      list = list.filter((e) =>
-        `${e.titulo} ${e.lugar} ${e.responsable} ${e.descripcion}`.toLowerCase().includes(q),
-      );
+      list = list.filter((e) => {
+        const estadoLbl = labelEstadoEvento(e.estado).toLowerCase();
+        const haystack =
+          `${e.titulo} ${e.lugar} ${e.responsable} ${e.descripcion} ${e.estado} ${estadoLbl}`.toLowerCase();
+        return haystack.includes(q);
+      });
     }
     return list;
+  });
+
+  readonly hayFiltrosActivos = computed(() => {
+    const f = this.filtro();
+    return !!(f.mes || f.tipo || f.destinatarios || f.estado || f.busqueda.trim());
   });
 
   readonly kpis = computed(() => {
@@ -495,6 +524,10 @@ export class EventosComponent implements OnInit {
   }
 
   cargar(): void {
+    if (this.tenant.requiresSelection()) {
+      this._eventos.set([]);
+      return;
+    }
     const { mes, tipo, destinatarios, estado, busqueda } = this.filtro();
     this.svc
       .load({
@@ -520,6 +553,19 @@ export class EventosComponent implements OnInit {
       this.busquedaTimer = setTimeout(() => this.cargar(), 350);
       return;
     }
+    this.diaSeleccionado.set('');
+    this.cargar();
+  }
+
+  limpiarFiltros(): void {
+    if (this.busquedaTimer) clearTimeout(this.busquedaTimer);
+    this.filtro.set({
+      mes: '',
+      tipo: '',
+      destinatarios: '',
+      estado: '',
+      busqueda: '',
+    });
     this.diaSeleccionado.set('');
     this.cargar();
   }
@@ -719,13 +765,30 @@ export class EventosComponent implements OnInit {
   }
 
   cambiarEstado(evento: EventoItem, estado: EventoEstado): void {
+    if (this.tenant.requiresSelection()) {
+      this.mostrarNotificacion('Seleccione una institución en la barra superior.', 'error');
+      this.cargar();
+      return;
+    }
     if (evento.estado === estado) return;
     this.svc.update(evento.id, { estado }).subscribe({
-      next: () => {
-        this.cargar();
+      next: (actualizado) => {
+        this._eventos.update((list) =>
+          list.map((e) => (e.id === actualizado.id ? actualizado : e)),
+        );
         this.mostrarNotificacion('Estado actualizado');
       },
-      error: () => this.mostrarNotificacion('No se pudo actualizar el estado', 'error'),
+      error: (err) => {
+        const raw = err?.error?.message;
+        const msg =
+          typeof raw === 'string'
+            ? raw
+            : Array.isArray(raw)
+              ? raw.join(', ')
+              : 'No se pudo actualizar el estado';
+        this.mostrarNotificacion(msg, 'error');
+        this.cargar();
+      },
     });
   }
 

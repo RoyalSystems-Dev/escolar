@@ -75,11 +75,13 @@ import {
             </div>
             <div class="form-group">
               <label class="form-label" for="altaRuc">RUC</label>
-              <input id="altaRuc" class="form-input" name="altaRuc" maxlength="11" [(ngModel)]="alta.ruc" />
+              <input id="altaRuc" class="form-input" name="altaRuc" maxlength="11" inputmode="numeric"
+                [ngModel]="alta.ruc" (ngModelChange)="alta.ruc = soloDigitos($event, 11)" />
             </div>
             <div class="form-group">
               <label class="form-label" for="altaModular">Código modular *</label>
-              <input id="altaModular" class="form-input" name="altaModular" [(ngModel)]="alta.codigoModular" />
+              <input id="altaModular" class="form-input" name="altaModular" maxlength="8" inputmode="numeric"
+                [ngModel]="alta.codigoModular" (ngModelChange)="alta.codigoModular = soloDigitos($event, 8)" />
             </div>
             <div class="form-group">
               <label class="form-label" for="altaTipo">Tipo de gestión</label>
@@ -180,9 +182,9 @@ import {
             <div class="form-group">
               <label class="form-label" for="altaSistema">Sistema de evaluación</label>
               <select id="altaSistema" class="form-select" name="altaSistema" [(ngModel)]="alta.sistemaEval">
-                <option value="numerico">Numérico (0-20)</option>
+                <option value="numerico">Numérico (0–20)</option>
                 <option value="literal">Por competencias (AD/A/B/C)</option>
-                <option value="mixto">Mixto</option>
+                <option value="mixto">Mixto (números y competencias)</option>
               </select>
             </div>
             <div class="form-group">
@@ -598,6 +600,10 @@ export class DirectorioInstitucionesComponent implements OnInit {
     });
   }
 
+  soloDigitos(valor: string, max: number): string {
+    return String(valor ?? '').replace(/\D/g, '').slice(0, max);
+  }
+
   abrirAlta(): void {
     this.alta = this.altaVacia();
     this.altaError.set('');
@@ -613,6 +619,14 @@ export class DirectorioInstitucionesComponent implements OnInit {
     this.altaError.set('');
     if (!this.alta.nombre.trim() || !this.alta.codigoModular.trim()) {
       this.altaError.set('Indique el nombre y el código modular.');
+      return;
+    }
+    if (this.alta.ruc.trim() && !/^\d{11}$/.test(this.alta.ruc.trim())) {
+      this.altaError.set('El RUC debe tener 11 dígitos.');
+      return;
+    }
+    if (!/^\d{6,8}$/.test(this.alta.codigoModular.trim())) {
+      this.altaError.set('El código modular debe tener de 6 a 8 dígitos.');
       return;
     }
     this.guardandoAlta.set(true);
@@ -714,9 +728,9 @@ export class DirectorioInstitucionesComponent implements OnInit {
 
   etiquetaSistema(valor: string): string {
     const etiquetas: Record<string, string> = {
-      numerico: 'Numérico (0-20)',
+      numerico: 'Numérico (0–20)',
       literal: 'Por competencias (AD/A/B/C)',
-      mixto: 'Mixto',
+      mixto: 'Mixto (números y competencias)',
     };
     return etiquetas[valor] ?? this.dato(valor);
   }

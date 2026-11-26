@@ -4,17 +4,21 @@ import { NgClass } from '@angular/common';
 import { LayoutService } from '../../../core/layout/services/layout.service';
 import { OverlayPortalDirective } from '../../../core/overlay/overlay-portal.directive';
 import { AuthService } from '../../../core/auth/services/auth.service';
+import { GradingConfigService } from '../../../core/grading/grading-config.service';
 import { ContinuidadService } from './continuidad.service';
 import {
   EstCont,
   RegistroCont,
   Situacion,
+  aptoParaPromocion,
   filtraEstudiante,
   filtraRegistro,
   filtrosActivos,
   gradoSig,
+  normalizarSituacionContinuidad,
   sitBadgeClass,
   sitLabel,
+  situacionRequierePromocion,
 } from './continuidad.model';
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -255,9 +259,11 @@ import {
                   <td>
                     @if (e.situacion === 'retirado') {
                       <span class="text-gray-400">—</span>
+                    } @else if (!esAptoPromocion(e) && e.promedioFinal <= 0) {
+                      <span class="text-xs font-semibold text-red-500">0.0 · sin notas aprob.</span>
                     } @else {
                       <span class="text-sm font-bold"
-                        [ngClass]="e.promedioFinal >= 11 ? 'text-green-600' : 'text-red-500'">
+                        [ngClass]="esAptoPromocion(e) ? 'text-green-600' : 'text-red-500'">
                         {{ e.promedioFinal.toFixed(1) }}
                       </span>
                     }
@@ -275,10 +281,10 @@ import {
                         'border-red-200   bg-red-50   text-red-600':    e.situacion === 'retirado',
                         'border-indigo-200 bg-indigo-50 text-indigo-700': e.situacion === 'egresado'
                       }">
-                      <option value="promovido">Promovido</option>
+                      <option value="promovido" [disabled]="!esAptoPromocion(e)">Promovido</option>
                       <option value="repitente">Repitente</option>
                       <option value="retirado">Retirado</option>
-                      <option value="egresado">Egresado</option>
+                      <option value="egresado" [disabled]="!esAptoPromocion(e)">Egresado</option>
                     </select>
                   </td>
                   <!-- Grado propuesto -->
@@ -287,6 +293,9 @@ import {
                       <span class="text-gray-400 text-sm italic">No renueva</span>
                     } @else if (e.situacion === 'egresado') {
                       <span class="badge badge-indigo">Egresado</span>
+                    } @else if (situacionRequierePromocion(e.situacion) && !esAptoPromocion(e)) {
+                      <span class="text-sm text-gray-600">{{ e.gradoActual }}</span>
+                      <span class="text-xs text-red-500 block">No promueve (notas)</span>
                     } @else {
                       <div class="flex items-center gap-1 whitespace-nowrap">
                         <span class="icon text-indigo-300" style="font-size:14px">arrow_forward</span>
@@ -672,6 +681,7 @@ import {
 export class ContinuidadComponent implements OnInit {
   private readonly layout = inject(LayoutService);
   private readonly auth = inject(AuthService);
+  private readonly grading = inject(GradingConfigService);
   private readonly continuidadService = inject(ContinuidadService);
 
   readonly anioOrigen = 2025;
@@ -809,7 +819,13 @@ export class ContinuidadComponent implements OnInit {
     this.errorMsg.set('');
     this.continuidadService.getCandidates(this.anioOrigen, this.anioNuevo).subscribe({
       next: (candidates) => {
-        this._estudiantes.set(candidates.map((e) => ({ ...e, seleccionado: false })));
+        const notaMin = this.notaMinima();
+        this._estudiantes.set(
+          candidates.map((e) => {
+            const norm = normalizarSituacionContinuidad(e, notaMin);
+            return { ...e, ...norm, seleccionado: false };
+          }),
+        );
       },
       error: (err: Error) => this.errorMsg.set(err.message),
     });
@@ -826,6 +842,18 @@ export class ContinuidadComponent implements OnInit {
 
   sitLabel = sitLabel;
   sitBadgeClass = sitBadgeClass;
+  situacionRequierePromocion = situacionRequierePromocion;
+
+  notaMinima(): number {
+    return this.grading.config().notaMinima;
+  }
+
+  esAptoPromocion(e: EstCont): boolean {
+    return (
+      e.aptoPromocion ??
+      aptoParaPromocion(e.promedioFinal, this.notaMinima(), e.tieneNotasAprobatorias)
+    );
+  }
 
   onBusquedaChange(value: string): void {
     this.busquedaVal = value;
@@ -893,9 +921,18 @@ export class ContinuidadComponent implements OnInit {
   cambiarSituacion(id: number, sit: Situacion): void {
     this._estudiantes.update(list => list.map(e => {
       if (e.id !== id) return e;
+      if (situacionRequierePromocion(sit) && !this.esAptoPromocion(e)) {
+        this.errorMsg.set(
+          'No se puede marcar como Promovido o Egresado: promedio 0, sin notas aprobatorias o inferior a la nota mínima.',
+        );
+        const norm = normalizarSituacionContinuidad(e, this.notaMinima());
+        return { ...e, ...norm };
+      }
+      this.errorMsg.set('');
       return {
-        ...e, situacion: sit,
-        gradoPropuesto:  gradoSig(e.gradoActual, sit),
+        ...e,
+        situacion: sit,
+        gradoPropuesto: gradoSig(e.gradoActual, sit),
         seccionPropuesta: (sit === 'retirado' || sit === 'egresado') ? '—' : e.seccionActual,
       };
     }));
@@ -911,6 +948,16 @@ export class ContinuidadComponent implements OnInit {
   confirmarGeneracion(): void {
     const sel = this.seleccionados();
     if (!sel.length) return;
+
+    const invalido = sel.find(
+      (e) => situacionRequierePromocion(e.situacion) && !this.esAptoPromocion(e),
+    );
+    if (invalido) {
+      this.errorMsg.set(
+        `${invalido.apellidos}, ${invalido.nombres} no cumple requisitos de promoción. Revise situación y promedio.`,
+      );
+      return;
+    }
 
     this.continuidadService
       .generate({

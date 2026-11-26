@@ -1,4 +1,4 @@
-﻿import { Component, computed, inject, OnInit, signal } from '@angular/core';
+﻿import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { LayoutService } from '../../../core/layout/services/layout.service';
@@ -41,8 +41,14 @@ import { LibretasService } from './libretas.service';
       <button class="btn btn-secondary" (click)="generarTodas()" [disabled]="loading() || saving()">
         <span class="icon text-base">auto_awesome</span> Generar Pendientes
       </button>
-      <button class="btn btn-secondary" (click)="descargarPdfSalon()" [disabled]="!libretas().length || pdfLoading()">
-        <span class="icon text-base">picture_as_pdf</span> PDF Salón
+      <button class="btn btn-secondary" (click)="descargarPdfSalon()" [disabled]="!puedeDescargarPdfBusquedaOSalon() || pdfLoading()"
+              [title]="hayBusquedaActiva() ? 'Solo los alumnos que coinciden con la búsqueda' : 'Todas las libretas del salón'">
+        <span class="icon text-base">picture_as_pdf</span>
+        @if (hayBusquedaActiva()) {
+          PDF búsqueda ({{ libretas().length }})
+        } @else {
+          PDF Salón
+        }
       </button>
       <button class="btn btn-primary" (click)="descargarPdfActual()" [disabled]="!libretaActual() || pdfLoading()">
         <span class="icon text-base">picture_as_pdf</span> PDF Libreta
@@ -138,7 +144,20 @@ import { LibretasService } from './libretas.service';
     <div class="w-72 shrink-0 card overflow-hidden">
       <div class="px-3 py-2.5 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
         <span class="text-sm font-semibold text-gray-700">{{ selGrado() }} {{ selSeccion() }} — B{{ selBimestre() }}</span>
-        <span class="badge badge-gray text-xs">{{ libretas().length }}</span>
+        <span class="badge badge-gray text-xs">
+          @if (hayBusquedaActiva()) {
+            {{ libretas().length }}/{{ totalSalon() }}
+          } @else {
+            {{ libretas().length }}
+          }
+        </span>
+      </div>
+      <div class="px-3 py-2 border-b border-gray-100 bg-white">
+        <div class="relative">
+          <span class="icon absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm">search</span>
+          <input class="form-input pl-9 py-1.5 text-sm w-full" placeholder="Buscar por nombre…"
+                 [ngModel]="busquedaAlumno()" (ngModelChange)="onBusquedaChange($event)">
+        </div>
       </div>
       @if (loading()) {
         <div class="p-6 text-center text-sm text-gray-400">Cargando libretas…</div>
@@ -165,7 +184,13 @@ import { LibretasService } from './libretas.service';
               }
             </button>
           } @empty {
-            <div class="p-6 text-center text-sm text-gray-400">Sin registros para este filtro</div>
+            <div class="p-6 text-center text-sm text-gray-400">
+              @if (hayBusquedaActiva()) {
+                Ningún alumno coincide con «{{ busquedaAlumno() }}»
+              } @else {
+                Sin registros para este filtro
+              }
+            </div>
           }
         </div>
       }
@@ -496,10 +521,11 @@ import { LibretasService } from './libretas.service';
 </div>
   `,
 })
-export class LibretasComponent implements OnInit {
+export class LibretasComponent implements OnInit, OnDestroy {
   private readonly layout = inject(LayoutService);
   private readonly libretasService = inject(LibretasService);
   private readonly institucional = inject(InstitucionalService);
+  private busquedaTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly NCFG = NCFG;
   readonly nivelCompetencia = nivelCompetencia;
@@ -524,6 +550,8 @@ export class LibretasComponent implements OnInit {
   selBimestre = signal(2);
   filtroEstado = signal<EstadoLibreta | 'todos'>('todos');
   selAlumnoId = signal<number | null>(null);
+  busquedaAlumno = signal('');
+  totalSalon = signal(0);
   editandoFirmas = signal(false);
   toast = signal<{ msg: string; tipo: 'ok' | 'err' } | null>(null);
   error = signal<string | null>(null);
@@ -547,6 +575,10 @@ export class LibretasComponent implements OnInit {
     if (!id) return null;
     return this.libretas().find((l) => l.alumnoId === id) ?? null;
   });
+
+  hayBusquedaActiva = computed(() => this.busquedaAlumno().trim().length > 0);
+
+  puedeDescargarPdfBusquedaOSalon = computed(() => this.libretas().length > 0);
 
   kpis = computed(() => this.resumen());
 
@@ -572,7 +604,12 @@ export class LibretasComponent implements OnInit {
     });
   }
 
+  ngOnDestroy() {
+    if (this.busquedaTimer) clearTimeout(this.busquedaTimer);
+  }
+
   private filtros(): LibretaFilters {
+    const q = this.busquedaAlumno().trim();
     return {
       nivel: this.selNivel(),
       grado: this.selGrado(),
@@ -580,11 +617,13 @@ export class LibretasComponent implements OnInit {
       bimestre: this.selBimestre(),
       anio: this.institucion()?.anioLectivo ?? this.anioEscolar(),
       estado: this.filtroEstado(),
+      busqueda: q || undefined,
     };
   }
 
   cargar() {
     this.error.set(null);
+    const conBusqueda = !!this.busquedaAlumno().trim();
     this.libretasService.list(this.filtros()).subscribe({
       next: (res) => {
         this.libretas.set(res.libretas);
@@ -595,10 +634,17 @@ export class LibretasComponent implements OnInit {
         }
         this.institucion.set(res.institucion);
         this.resumen.set(res.resumen);
+        if (!conBusqueda) {
+          this.totalSalon.set(res.resumen.total);
+        }
         this.anioEscolar.set(res.institucion.anioLectivo);
         const id = this.selAlumnoId();
         if (id && !res.libretas.some((l) => l.alumnoId === id)) {
-          this.selAlumnoId.set(res.libretas[0]?.alumnoId ?? null);
+          this.selAlumnoId.set(
+            res.libretas.length === 1 ? res.libretas[0].alumnoId : (res.libretas[0]?.alumnoId ?? null),
+          );
+        } else if (!id && res.libretas.length === 1) {
+          this.selAlumnoId.set(res.libretas[0].alumnoId);
         } else if (!id && res.libretas.length) {
           this.selAlumnoId.set(res.libretas[0].alumnoId);
         }
@@ -617,6 +663,7 @@ export class LibretasComponent implements OnInit {
     const secs = g ? this.seccionesPorGrado()[`${val}|${g.valor}`] : [];
     this.selSeccion.set(secs?.[0] ?? 'A');
     this.selAlumnoId.set(null);
+    this.busquedaAlumno.set('');
     this.cargar();
   }
 
@@ -625,12 +672,14 @@ export class LibretasComponent implements OnInit {
     const secs = this.seccionesPorGrado()[`${this.selNivel()}|${val}`];
     this.selSeccion.set(secs?.[0] ?? 'A');
     this.selAlumnoId.set(null);
+    this.busquedaAlumno.set('');
     this.cargar();
   }
 
   onSeccionChange(val: string) {
     this.selSeccion.set(val);
     this.selAlumnoId.set(null);
+    this.busquedaAlumno.set('');
     this.cargar();
   }
 
@@ -638,6 +687,7 @@ export class LibretasComponent implements OnInit {
     if (!this.bimestreDisponible(b)) return;
     this.selBimestre.set(b);
     this.editandoFirmas.set(false);
+    this.busquedaAlumno.set('');
     this.cargar();
   }
 
@@ -652,7 +702,15 @@ export class LibretasComponent implements OnInit {
 
   setFiltroEstado(val: string) {
     this.filtroEstado.set(val as EstadoLibreta | 'todos');
+    this.busquedaAlumno.set('');
     this.cargar();
+  }
+
+  onBusquedaChange(val: string) {
+    this.busquedaAlumno.set(val);
+    if (this.busquedaTimer) clearTimeout(this.busquedaTimer);
+    const delay = val.trim() ? 350 : 0;
+    this.busquedaTimer = setTimeout(() => this.cargar(), delay);
   }
 
   estadoBadge(e: EstadoLibreta) {
@@ -808,9 +866,18 @@ export class LibretasComponent implements OnInit {
   }
 
   descargarPdfSalon() {
-    this.libretasService.downloadPdfSalon(this.filtros()).subscribe({
-      next: () => this.mostrarToast('PDF del salón descargado.', 'ok'),
-      error: () => this.mostrarToast('No se pudo generar el PDF del salón.', 'err'),
+    const ids = this.hayBusquedaActiva() ? this.libretas().map((l) => l.alumnoId) : undefined;
+    if (this.hayBusquedaActiva() && !ids?.length) {
+      this.mostrarToast('Ningún alumno coincide con la búsqueda.', 'err');
+      return;
+    }
+    this.libretasService.downloadPdfSalon(this.filtros(), ids).subscribe({
+      next: () =>
+        this.mostrarToast(
+          ids?.length === 1 ? 'PDF de la libreta buscada descargado.' : ids ? 'PDF de la búsqueda descargado.' : 'PDF del salón descargado.',
+          'ok',
+        ),
+      error: () => this.mostrarToast('No se pudo generar el PDF.', 'err'),
     });
   }
 

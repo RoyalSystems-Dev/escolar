@@ -55,6 +55,14 @@ export class LayoutService {
   setPhone(v: boolean): void { this._isPhone.set(v); }
   setTitle(t: string): void { this._pageTitle.set(t); }
 
+  /** Incrementa cuando el usuario pulsa Buscar en el header; la pantalla activa puede enfocar su campo. */
+  private readonly _focusMainSearchToken = signal(0);
+  readonly focusMainSearchToken = this._focusMainSearchToken.asReadonly();
+
+  requestFocusMainSearch(): void {
+    this._focusMainSearchToken.update((n) => n + 1);
+  }
+
   /** Navegación lateral plana del portal docente */
   readonly docenteSidebarNav: NavItem[] = [
     { label: 'Inicio', icon: 'home', route: '/portal-docente/inicio', exact: true },

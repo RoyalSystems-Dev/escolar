@@ -198,14 +198,14 @@ import { FormulaEvaluacionDrawerComponent } from './formula-evaluacion-drawer.co
             <span class="icon text-red-600">warning</span>
           </div>
           <div>
-            <h3 class="text-lg font-bold text-gray-900">Desactivar fórmula</h3>
-            <p class="text-sm text-gray-500 mt-0.5">La fórmula dejará de estar disponible para nuevos registros.</p>
+            <h3 class="text-lg font-bold text-gray-900">Eliminar fórmula</h3>
+            <p class="text-sm text-gray-500 mt-0.5">La fórmula propia se borra. La predeterminada no se puede eliminar.</p>
           </div>
         </div>
         <div class="px-6 py-4">
           <div class="bg-red-50 border border-red-200 rounded-lg p-3">
             <p class="text-sm text-red-800">
-              ¿Desactivar la fórmula <strong>{{ itemDesactivar()?.nombre }}</strong>?
+              ¿Eliminar la fórmula <strong>{{ itemDesactivar()?.nombre }}</strong>?
             </p>
           </div>
         </div>
@@ -215,7 +215,7 @@ import { FormulaEvaluacionDrawerComponent } from './formula-evaluacion-drawer.co
           </button>
           <button type="button" class="btn btn-danger flex-1 gap-1.5" (click)="confirmarDesactivar()" [disabled]="svc.saving()">
             <span class="icon icon-sm">delete</span>
-            {{ svc.saving() ? 'Procesando...' : 'Sí, desactivar' }}
+            {{ svc.saving() ? 'Procesando...' : 'Sí, eliminar' }}
           </button>
         </div>
       </div>
@@ -380,7 +380,7 @@ export class MaestrosFormulasEvaluacionComponent implements OnInit {
     if (!item) return;
     this.svc.remove(item.id).subscribe({
       next: () => {
-        this.toast.set({ type: 'ok', msg: 'Fórmula desactivada' });
+        this.toast.set({ type: 'ok', msg: 'Fórmula eliminada' });
         this.cerrarConfirmDesactivar();
         this.cargar();
       },

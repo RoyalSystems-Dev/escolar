@@ -1,5 +1,8 @@
 import type { CreateAnioEscolarPayload } from './anios-escolares.model';
 
+export const ANIO_ESCOLAR_MIN = 2024;
+export const ANIO_ESCOLAR_MAX = 2027;
+
 export function validarAnioEnRango(anio: number, inicio: string, fin: string): string | null {
   const iniYear = Number(inicio.slice(0, 4));
   const finYear = Number(fin.slice(0, 4));
@@ -10,7 +13,9 @@ export function validarAnioEnRango(anio: number, inicio: string, fin: string): s
 }
 
 export function validarAnioEscolarForm(body: Partial<CreateAnioEscolarPayload>): string | null {
-  if (!body.anio || body.anio < 2000) return 'Indique un año escolar válido (≥ 2000).';
+  if (!body.anio || body.anio < ANIO_ESCOLAR_MIN || body.anio > ANIO_ESCOLAR_MAX) {
+    return `Indique un año escolar entre ${ANIO_ESCOLAR_MIN} y ${ANIO_ESCOLAR_MAX}.`;
+  }
   if (!body.fechaInicio || body.fechaInicio.length < 10) return 'Indique la fecha de inicio.';
   if (!body.fechaFin || body.fechaFin.length < 10) return 'Indique la fecha de fin.';
   if (body.fechaInicio > body.fechaFin) {

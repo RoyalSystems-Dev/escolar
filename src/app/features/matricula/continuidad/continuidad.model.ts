@@ -15,6 +15,10 @@ export interface EstCont {
   gradoActual: string;
   seccionActual: string;
   promedioFinal: number;
+  /** Al menos una nota final (o registrada) ≥ nota mínima aprobatoria. */
+  tieneNotasAprobatorias?: boolean;
+  /** Puede avanzar de grado (promovido / egresado). */
+  aptoPromocion?: boolean;
   situacion: Situacion;
   gradoPropuesto: string;
   seccionPropuesta: string;
@@ -93,6 +97,46 @@ export function gradoSig(grado: string, sit: Situacion): string {
   if (sit === 'retirado') return '—';
   if (sit === 'repitente') return grado;
   return PROGRESION[grado] ?? '—';
+}
+
+/** Reglas MINEDU operativas: promedio > 0, ≥ nota mínima y al menos una nota aprobatoria. */
+export function aptoParaPromocion(
+  promedioFinal: number,
+  notaMinima: number,
+  tieneNotasAprobatorias?: boolean,
+): boolean {
+  if (promedioFinal <= 0 || promedioFinal < notaMinima) return false;
+  if (tieneNotasAprobatorias === false) return false;
+  if (tieneNotasAprobatorias === true) return true;
+  return promedioFinal >= notaMinima;
+}
+
+export function situacionRequierePromocion(sit: Situacion): boolean {
+  return sit === 'promovido' || sit === 'egresado';
+}
+
+/** Ajusta situación/grado si no cumple requisitos de promoción. */
+export function normalizarSituacionContinuidad(
+  e: Pick<EstCont, 'gradoActual' | 'seccionActual' | 'situacion' | 'promedioFinal' | 'tieneNotasAprobatorias' | 'aptoPromocion'>,
+  notaMinima: number,
+): Pick<EstCont, 'situacion' | 'gradoPropuesto' | 'seccionPropuesta'> {
+  const apto =
+    e.aptoPromocion ??
+    aptoParaPromocion(e.promedioFinal, notaMinima, e.tieneNotasAprobatorias);
+  if (apto || !situacionRequierePromocion(e.situacion)) {
+    return {
+      situacion: e.situacion,
+      gradoPropuesto: gradoSig(e.gradoActual, e.situacion),
+      seccionPropuesta:
+        e.situacion === 'retirado' || e.situacion === 'egresado' ? '—' : e.seccionActual,
+    };
+  }
+  const sit: Situacion = 'repitente';
+  return {
+    situacion: sit,
+    gradoPropuesto: gradoSig(e.gradoActual, sit),
+    seccionPropuesta: e.seccionActual,
+  };
 }
 
 export function sitLabel(s: Situacion): string {

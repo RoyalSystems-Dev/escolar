@@ -6,6 +6,8 @@ import { TenantContextService } from '../../../core/tenant/tenant-context.servic
 import { withInstitutionParams } from '../../../core/tenant/tenant-http.util';
 import {
   CreateAreaPayload,
+  CreateCapacidadPayload,
+  CreateCompetenciaPayload,
   CreateCurriculaPayload,
   CreateCursoPayload,
   Curricula,
@@ -13,6 +15,8 @@ import {
   CurriculaDetail,
   MallaCurricular,
   Area,
+  Capacidad,
+  Competencia,
   Curso,
   NivelCurricula,
   UpdateAreaPayload,
@@ -130,9 +134,10 @@ export class CurriculaService {
     );
   }
 
-  copyCurricula(id: number): Observable<Curricula> {
+  copyCurricula(id: number, anioDestino?: number): Observable<Curricula> {
     this.saving.set(true);
-    return this.http.post<Curricula>(`${this.base}/${id}/copy`, {}).pipe(
+    const body = anioDestino != null ? { anioDestino } : {};
+    return this.http.post<Curricula>(`${this.base}/${id}/copy`, body).pipe(
       catchError((err) => throwError(() => err)),
       finalize(() => this.saving.set(false)),
     );
@@ -165,6 +170,22 @@ export class CurriculaService {
   updateCurso(id: number, payload: UpdateCursoPayload): Observable<Curso> {
     this.saving.set(true);
     return this.http.patch<Curso>(`${this.base}/subjects/${id}`, payload).pipe(
+      catchError((err) => throwError(() => err)),
+      finalize(() => this.saving.set(false)),
+    );
+  }
+
+  createCompetencia(payload: CreateCompetenciaPayload): Observable<Competencia> {
+    this.saving.set(true);
+    return this.http.post<Competencia>(`${this.base}/competencias`, payload).pipe(
+      catchError((err) => throwError(() => err)),
+      finalize(() => this.saving.set(false)),
+    );
+  }
+
+  createCapacidad(payload: CreateCapacidadPayload): Observable<Capacidad> {
+    this.saving.set(true);
+    return this.http.post<Capacidad>(`${this.base}/capacidades`, payload).pipe(
       catchError((err) => throwError(() => err)),
       finalize(() => this.saving.set(false)),
     );

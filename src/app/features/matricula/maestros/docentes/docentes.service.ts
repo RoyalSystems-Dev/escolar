@@ -65,6 +65,14 @@ export class MaestrosDocentesService {
     );
   }
 
+  activar(id: number): Observable<{ id: number; estado: string }> {
+    this.saving.set(true);
+    return this.http.patch<{ id: number; estado: string }>(`${this.base}/${id}/activar`, {}).pipe(
+      catchError((err) => throwError(() => new Error(this.extractError(err)))),
+      finalize(() => this.saving.set(false)),
+    );
+  }
+
   remove(id: number): Observable<{ deleted: boolean; id: number }> {
     this.saving.set(true);
     return this.http.delete<{ deleted: boolean; id: number }>(`${this.base}/${id}`).pipe(
@@ -80,7 +88,11 @@ export class MaestrosDocentesService {
       if (typeof msg === 'string') return msg;
       return err.message || 'Error de servidor';
     }
-    if (err instanceof Error) return err.message;
-    return 'Error desconocido';
+    const plano = err as { userMessage?: unknown; error?: { message?: unknown }; message?: unknown };
+    const preferido = plano.userMessage ?? plano.error?.message ?? plano.message;
+    const texto = Array.isArray(preferido) ? preferido.join(', ') : preferido;
+    if (typeof texto === 'string' && texto.trim() && !texto.startsWith('Http failure')) return texto;
+    if (err instanceof Error && err.message && !err.message.startsWith('Http failure')) return err.message;
+    return 'No se pudo completar la operación.';
   }
 }

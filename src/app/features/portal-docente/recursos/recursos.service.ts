@@ -56,6 +56,10 @@ export class RecursosService {
     );
   }
 
+  download(id: number): Observable<Blob> {
+    return this.http.get(`${this.base}/${id}/file`, { responseType: 'blob' });
+  }
+
   update(id: number, payload: RecursoUpdatePayload): Observable<ApiResource> {
     this.saving.set(true);
     return this.http.patch<ApiResource>(`${this.base}/${id}`, payload).pipe(

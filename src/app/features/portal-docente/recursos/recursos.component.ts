@@ -28,6 +28,7 @@ import {
   tipoRecursoLabel,
   tipoUsaArchivo,
   tipoUsaUrl,
+  urlPublicable,
   validateFileForTipo,
   mimeFromFileName,
 } from './recursos.model';
@@ -209,17 +210,20 @@ import {
                          class="text-violet-600 hover:underline truncate max-w-xs">🔗 Abrir enlace</a>
                     }
                     @if (r.archivoUrl && r.tipo !== 'enlace') {
-                      <a [href]="r.archivoUrl" target="_blank" rel="noopener" class="text-violet-600 hover:underline">⬇ Descargar</a>
+                      <button type="button" class="text-violet-600 hover:underline" (click)="descargar(r)">⬇ Descargar</button>
                     }
                   </div>
                 </div>
               </div>
               <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" class="btn btn-secondary btn-sm" title="Ver recurso" (click)="ver(r)">
+                  <span class="icon icon-sm">visibility</span>
+                </button>
                 <button type="button" class="btn btn-secondary btn-sm"
                   [disabled]="svc.saving() && togglingId() === r.id"
                   [title]="r.visible ? 'Ocultar para alumnos' : 'Mostrar a alumnos'"
                   (click)="toggleVisible(r)">
-                  <span class="icon icon-sm">{{ r.visible ? 'visibility' : 'visibility_off' }}</span>
+                  <span class="icon icon-sm">{{ r.visible ? 'visibility_off' : 'visibility' }}</span>
                 </button>
                 <button type="button" class="btn btn-secondary btn-sm" (click)="abrirModal(r)">
                   <span class="icon icon-sm">edit</span>
@@ -297,7 +301,11 @@ import {
             <div>
               <label class="form-label">Fecha de entrega <span class="text-red-500">*</span></label>
               <input type="date" class="form-input text-sm mt-1"
+                [attr.min]="editId() ? null : hoy"
                 [ngModel]="mFechaEntrega()" (ngModelChange)="mFechaEntrega.set($event)">
+              @if (fechaEntregaPasada()) {
+                <p class="text-xs text-red-600 mt-1">La fecha de entrega no puede ser anterior a hoy.</p>
+              }
             </div>
           }
         </div>
@@ -307,6 +315,9 @@ import {
             <label class="form-label">{{ mTipo() === 'video' ? 'URL del video (YouTube, Drive, etc.)' : 'URL del enlace' }} <span class="text-red-500">*</span></label>
             <input type="url" class="form-input text-sm mt-1" placeholder="https://…"
               [ngModel]="mUrl()" (ngModelChange)="mUrl.set($event)">
+            @if (mUrl().trim() && !urlValida()) {
+              <p class="text-xs text-red-600 mt-1">Ingresa una URL que empiece con http:// o https://.</p>
+            }
           </div>
         }
 
@@ -470,7 +481,9 @@ export class RecursosComponent implements OnInit {
   readonly puedeGuardar = computed(() => {
     if (!this.mCursoClave() || !this.mTitulo().trim()) return false;
     if ((this.mTipo() === 'tarea' || this.mTipo() === 'evaluacion') && !this.mFechaEntrega()) return false;
-    if (this.mTipo() === 'enlace' && !this.mUrl().trim()) return false;
+    if (this.fechaEntregaPasada()) return false;
+    if (this.mTipo() === 'enlace' && !urlPublicable(this.mUrl())) return false;
+    if (this.mTipo() === 'video' && this.mUrl().trim() && !urlPublicable(this.mUrl())) return false;
     if (
       this.mTipo() === 'video' &&
       !this.mUrl().trim() &&
@@ -495,6 +508,20 @@ export class RecursosComponent implements OnInit {
       return false;
     }
     return true;
+  });
+
+  readonly hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+
+  readonly urlValida = computed(() => urlPublicable(this.mUrl()));
+
+  readonly fechaEntregaPasada = computed(() => {
+    if (this.editId()) return false;
+    const fecha = this.mFechaEntrega();
+    return (
+      (this.mTipo() === 'tarea' || this.mTipo() === 'evaluacion') &&
+      !!fecha &&
+      fecha < this.todayIso()
+    );
   });
 
   ngOnInit(): void {
@@ -526,7 +553,7 @@ export class RecursosComponent implements OnInit {
       next: (res) => {
         this.salones.set(res.salones);
         this.anioEscolar.set(res.anioEscolar);
-        this.portalSvc.loadMiAula(2026).subscribe({
+        this.portalSvc.loadMiAula().subscribe({
           next: (aula) => this.cursosAsignados.set(aula.cursos.map(mapPortalCursoToDocente)),
         });
         this.aplicarQuerySalon();
@@ -721,7 +748,12 @@ export class RecursosComponent implements OnInit {
           this.mostrarToast(`"${saved.titulo}" actualizado`, 'ok');
         } else {
           this.recursos.update((list) => [enriched, ...list]);
-          this.mostrarToast(`"${saved.titulo}" publicado`, 'ok');
+          this.mostrarToast(
+            saved.visible
+              ? `"${saved.titulo}" publicado. Los alumnos ya pueden verlo.`
+              : `"${saved.titulo}" guardado. No está visible para los alumnos.`,
+            'ok',
+          );
         }
         this.modalOpen.set(false);
       },
@@ -735,6 +767,19 @@ export class RecursosComponent implements OnInit {
         this.mostrarToast(text, 'err');
       },
     });
+  }
+
+  ver(item: RecursoItem): void {
+    if (item.url && (item.tipo === 'enlace' || item.tipo === 'video')) {
+      const href = item.url.startsWith('http') ? item.url : this.archivoUrl(item.url);
+      window.open(href, '_blank', 'noopener');
+      return;
+    }
+    if (item.archivoUrl || item.nombreArchivo) {
+      this.descargar(item);
+      return;
+    }
+    this.abrirModal(item);
   }
 
   toggleVisible(item: RecursoItem): void {
@@ -822,12 +867,26 @@ export class RecursosComponent implements OnInit {
     };
   }
 
+  descargar(r: RecursoItem): void {
+    this.svc.download(r.id).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = r.nombreArchivo || r.titulo || 'recurso';
+        link.click();
+        URL.revokeObjectURL(url);
+      },
+      error: () => this.mostrarToast('No se pudo descargar el archivo', 'err'),
+    });
+  }
+
   private docenteNombre(): string {
     return this.auth.nombreCompleto() || 'Docente';
   }
 
   private todayIso(): string {
-    return new Date().toISOString().slice(0, 10);
+    return this.hoy;
   }
 
   private toastTimer?: ReturnType<typeof setTimeout>;

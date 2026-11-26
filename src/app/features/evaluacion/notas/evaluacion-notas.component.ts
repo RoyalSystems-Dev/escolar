@@ -9,7 +9,9 @@ import { LayoutService } from '../../../core/layout/services/layout.service';
 import { GradingConfigService } from '../../../core/grading/grading-config.service';
 import {
   cellKey,
+  interpretarNotaRegistro,
   isNotaEnRango,
+  MENSAJE_NOTA_FUERA_DE_0_A_20,
   validateNotaInRange,
 } from '../../../core/grading/grading-range.validation';
 import { CompetenciasComponent } from '../competencias/competencias.component';
@@ -178,6 +180,11 @@ function gradosCoincidenFiltro(a: string, b: string): boolean {
           {{ vr.mensaje }} {{ vr.mensajeAprobacion }}
         </div>
       }
+      @if (avisoRango()) {
+        <div class="rounded-xl bg-red-50 border border-red-300 text-red-800 px-4 py-3 text-base font-semibold" role="alert">
+          {{ avisoRango() }}
+        </div>
+      }
       @if (hayNotasInvalidas()) {
         <div class="rounded-xl bg-red-50 border border-red-200 text-red-700 px-4 py-3 text-sm" role="alert">
           Hay calificaciones fuera del rango permitido. Corrija las celdas resaltadas antes de guardar.
@@ -334,14 +341,15 @@ function gradosCoincidenFiltro(a: string, b: string): boolean {
                     <td class="font-medium">{{ a.apellido }}, {{ a.nombre }}</td>
                     @for (c of formula()?.componentes ?? []; track c.codigo) {
                       <td class="text-center">
-                        <input type="number" min="0" [max]="notaMaxima()" step="0.1"
-                          [ngModel]="a.componentes[c.codigo]?.nota"
-                          (ngModelChange)="setNota(a, c.codigo, $event)"
+                        <input type="number" min="0" max="20" step="0.1" inputmode="decimal"
+                          [value]="textoNota(a, c.codigo)"
+                          (input)="setNota(a, c.codigo, $any($event.target).value, $any($event.target))"
+                          (keydown)="bloquearTeclaNota($event)"
                           [disabled]="!edicionPermitida() || celdaRectificacionBloqueada(a, c.codigo)"
                           class="w-16 text-center form-input px-1 py-1 text-sm"
                           [class.bg-gray-50]="!edicionPermitida() || celdaRectificacionBloqueada(a, c.codigo)"
                           [class.border-red-500]="celdaInvalida(a.studentId, c.codigo)"
-                          [title]="celdaInvalida(a.studentId, c.codigo) ? mensajeRangoInvalido(a.componentes[c.codigo]?.nota) : ''">
+                          [title]="celdaInvalida(a.studentId, c.codigo) ? mensajeRangoInvalido(a.componentes[c.codigo]?.nota) : 'Nota de 0 a 20'">
                       </td>
                     }
                     <td class="text-center font-bold" [ngClass]="colorPromedio(promedioAlumno(a))">
@@ -493,6 +501,8 @@ export class EvaluacionNotasComponent implements OnInit {
   });
   private anioEscolarActual: number | null = null;
   readonly error = signal('');
+  readonly avisoRango = signal('');
+  private readonly notaTexto = signal<Record<string, string>>({});
   readonly toast = signal('');
   readonly confirmModalAbierto = signal(false);
   readonly confirmResumen = signal<ConfirmGuardadoResumen | null>(null);
@@ -641,6 +651,24 @@ export class EvaluacionNotasComponent implements OnInit {
     return false;
   }
 
+  private hayCambiosSinGuardar(): boolean {
+    for (const alumno of this.alumnos()) {
+      for (const [codigo, cell] of Object.entries(alumno.componentes)) {
+        const original = this.originalNotas.get(this.notaKey(alumno.studentId, codigo)) ?? null;
+        const actual = cell?.nota ?? null;
+        if (actual !== original) return true;
+      }
+    }
+    return false;
+  }
+
+  private confirmarSiHayCambios(): boolean {
+    if (!this.hayCambiosSinGuardar()) return true;
+    return confirm(
+      'Hay calificaciones sin guardar. Si cambias de aula, curso o bimestre se perderán. ¿Continuar?',
+    );
+  }
+
   private snapshotOriginalNotas(): void {
     this.originalNotas.clear();
     for (const alumno of this.alumnos()) {
@@ -658,6 +686,8 @@ export class EvaluacionNotasComponent implements OnInit {
   }
 
   seleccionarContexto(id: string): void {
+    if (id === this.contextoId()) return;
+    if (!this.confirmarSiHayCambios()) return;
     const ctx = this.contextos().find(c => c.id === id);
     if (!ctx) return;
 
@@ -680,6 +710,7 @@ export class EvaluacionNotasComponent implements OnInit {
 
   seleccionarCurso(curso: string): void {
     if (this.filtro().curso === curso) return;
+    if (!this.confirmarSiHayCambios()) return;
     this.filtro.update(f => ({ ...f, curso }));
     this.cargar();
   }
@@ -687,6 +718,7 @@ export class EvaluacionNotasComponent implements OnInit {
   seleccionarBimestre(bimestre: number): void {
     if (!this.bimestrePermitido(bimestre)) return;
     if (this.filtro().bimestre === bimestre) return;
+    if (!this.confirmarSiHayCambios()) return;
     this.filtro.update(f => ({ ...f, bimestre }));
     if (this.modoEmbeddido()) {
       this.cargar();
@@ -894,6 +926,8 @@ export class EvaluacionNotasComponent implements OnInit {
             Object.entries(a.componentes).map(([k, v]) => [k, { ...v }]),
           ),
         })));
+        this.notaTexto.set({});
+        this.avisoRango.set('');
         this.snapshotOriginalNotas();
         this.revalidarTodasLasCeldas();
       },
@@ -901,15 +935,54 @@ export class EvaluacionNotasComponent implements OnInit {
     });
   }
 
-  setNota(alumno: RegistryAlumnoRow, codigo: string, value: string | number | null): void {
+  textoNota(alumno: RegistryAlumnoRow, codigo: string): string {
+    const override = this.notaTexto()[cellKey(alumno.studentId, codigo)];
+    if (override !== undefined) return override;
+    const nota = alumno.componentes[codigo]?.nota;
+    return nota == null ? '' : String(nota);
+  }
+
+  bloquearTeclaNota(event: KeyboardEvent): void {
+    if (event.key === '-' || event.key === '+' || event.key === 'e' || event.key === 'E') {
+      event.preventDefault();
+    }
+  }
+
+  setNota(
+    alumno: RegistryAlumnoRow,
+    codigo: string,
+    value: string | number | null,
+    input?: HTMLInputElement,
+  ): void {
     if (!this.edicionPermitida()) return;
     if (this.celdaRectificacionBloqueada(alumno, codigo)) return;
-    const nota = value === '' || value === null ? null : Number(value);
+    const parsed = interpretarNotaRegistro(value == null ? '' : String(value));
+    const key = cellKey(alumno.studentId, codigo);
+    if (parsed.estado === 'rechazo') {
+      if (input) input.value = this.textoNota(alumno, codigo);
+      this.avisoRango.set(MENSAJE_NOTA_FUERA_DE_0_A_20);
+      return;
+    }
+    this.avisoRango.set('');
+    if (parsed.estado === 'parcial') {
+      this.notaTexto.update((map) => ({ ...map, [key]: parsed.texto }));
+      return;
+    }
+    this.notaTexto.update((map) => {
+      if (!(key in map)) return map;
+      const next = { ...map };
+      delete next[key];
+      return next;
+    });
+    this.aplicarNota(alumno, codigo, parsed.estado === 'vacio' ? null : parsed.nota);
+  }
+
+  private aplicarNota(alumno: RegistryAlumnoRow, codigo: string, nota: number | null): void {
     if (!alumno.componentes[codigo]) {
       alumno.componentes[codigo] = { nota: null };
     }
-    alumno.componentes[codigo].nota = Number.isFinite(nota as number) ? nota : null;
-    this.actualizarValidezCelda(alumno.studentId, codigo, alumno.componentes[codigo].nota);
+    alumno.componentes[codigo].nota = nota;
+    this.actualizarValidezCelda(alumno.studentId, codigo, nota);
     this.recalcularAlumno(alumno);
     this.alumnos.set([...this.alumnos()]);
   }
@@ -956,7 +1029,11 @@ export class EvaluacionNotasComponent implements OnInit {
     let completo = true;
     for (const c of f.componentes) {
       const n = notas[c.codigo];
-      if (n === null || n === undefined) {
+      if (
+        n === null ||
+        n === undefined ||
+        !isNotaEnRango(n, this.notaMinimaRango(), this.notaMaxima())
+      ) {
         completo = false;
         break;
       }

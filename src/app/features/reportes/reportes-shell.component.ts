@@ -30,9 +30,6 @@ import { REPORTES_NAV_ITEMS, type ReporteNavItem } from './reportes-nav.model';
         <p class="text-sm text-gray-500 mt-0.5">
           Consulta y exportación de reportes institucionales
         </p>
-        <p class="text-xs text-gray-400 mt-1">
-          Ruta: <span class="font-mono">/reportes/{{ modulo() }}</span>
-        </p>
       </div>
 
       @if (tabs.length) {

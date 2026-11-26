@@ -19,6 +19,7 @@ test('crear nueva matricula desde el wizard', async ({ page }) => {
   await fillAngularInput(page.getByPlaceholder('Ej: García'), apellidoPaterno);
   await fillAngularInput(page.getByPlaceholder('Ej: Pérez'), apellidoMaterno);
   await fillAngularInput(page.locator('input[inputmode="numeric"]').first(), dniAlumno);
+  await page.locator('input[type="date"]').first().fill('2015-06-15');
   await fillAngularInput(
     page.getByPlaceholder('Av. / Jr. / Calle, N° de vivienda'),
     'Jr. Los Laureles 456, Surco',

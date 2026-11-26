@@ -53,12 +53,12 @@ import {
   </div>
 
   <div class="card p-4 space-y-4">
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <div>
         <label class="form-label">Mes</label>
-        <div class="relative mt-1">
-          <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">calendar_month</span>
-          <select class="form-select pl-10 bg-gray-50 w-full" [(ngModel)]="filtroMes" (ngModelChange)="cargar()">
+        <div class="input-icon-wrap mt-1">
+          <span class="icon icon-sm text-gray-400">calendar_month</span>
+          <select class="form-select bg-gray-50 w-full" [(ngModel)]="filtroMes" (ngModelChange)="cargar()">
             @for (m of mesesOpts; track m.value) {
               <option [ngValue]="m.value">{{ m.label }}</option>
             }
@@ -67,22 +67,11 @@ import {
       </div>
       <div>
         <label class="form-label">Tipo</label>
-        <div class="relative mt-1">
-          <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">category</span>
-          <select class="form-select pl-10 bg-gray-50 w-full" [(ngModel)]="filtroTipo" (ngModelChange)="cargar()">
+        <div class="input-icon-wrap mt-1">
+          <span class="icon icon-sm text-gray-400">category</span>
+          <select class="form-select bg-gray-50 w-full" [(ngModel)]="filtroTipo" (ngModelChange)="cargar()">
             @for (t of tiposOpts; track t.value) {
               <option [ngValue]="t.value">{{ t.label }}</option>
-            }
-          </select>
-        </div>
-      </div>
-      <div>
-        <label class="form-label">Estado</label>
-        <div class="relative mt-1">
-          <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">flag</span>
-          <select class="form-select pl-10 bg-gray-50 w-full" [(ngModel)]="filtroEstado" (ngModelChange)="cargar()">
-            @for (e of estadosOpts; track e.value) {
-              <option [ngValue]="e.value">{{ e.label }}</option>
             }
           </select>
         </div>
@@ -90,16 +79,27 @@ import {
     </div>
 
     <div class="flex flex-col lg:flex-row gap-3 lg:items-end">
+      <div class="w-full lg:w-56 shrink-0">
+        <label class="form-label">Estado</label>
+        <div class="input-icon-wrap mt-1">
+          <span class="icon icon-sm text-gray-400">flag</span>
+          <select class="form-select bg-gray-50 w-full" [(ngModel)]="filtroEstado" (ngModelChange)="cargar()">
+            @for (e of estadosOpts; track e.value) {
+              <option [ngValue]="e.value">{{ e.label }}</option>
+            }
+          </select>
+        </div>
+      </div>
       <div class="flex-1 min-w-0">
         <label class="form-label">Buscar evento</label>
-        <div class="relative mt-1">
-          <span class="icon absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm">search</span>
+        <div class="input-icon-wrap mt-1">
+          <span class="icon icon-sm text-gray-400">search</span>
           <input
-            class="form-input pl-10 w-full bg-gray-50"
+            class="form-input w-full bg-gray-50"
             [ngModel]="filtroBusqueda()"
             (ngModelChange)="onBusquedaChange($event)"
             (keyup.enter)="buscar()"
-            placeholder="Título, lugar, responsable..."
+            placeholder="Título, lugar, responsable, estado..."
           />
         </div>
       </div>
@@ -839,7 +839,11 @@ export class MaestrosEventosComponent implements OnInit {
         this.mostrarToast(editId ? 'Evento actualizado' : 'Evento creado', 'ok');
         this.cargar();
       },
-      error: (err) => this.mostrarToast(err.message, 'error'),
+      error: (err) => {
+        const msg = err?.message || 'No se pudo guardar el evento.';
+        this.errorForm.set(msg);
+        this.mostrarToast(msg, 'error');
+      },
     });
   }
 
@@ -857,11 +861,16 @@ export class MaestrosEventosComponent implements OnInit {
   cambiarEstado(evento: EventoItem, estado: EventoEstado): void {
     if (evento.estado === estado) return;
     this.svc.update(evento.id, { estado }).subscribe({
-      next: () => {
+      next: (actualizado) => {
+        this.eventos.update((list) =>
+          list.map((e) => (e.id === actualizado.id ? actualizado : e)),
+        );
         this.mostrarToast('Estado actualizado', 'ok');
+      },
+      error: (err) => {
+        this.mostrarToast(err.message, 'error');
         this.cargar();
       },
-      error: (err) => this.mostrarToast(err.message, 'error'),
     });
   }
 

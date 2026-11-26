@@ -162,6 +162,10 @@ export const ESTADOS_EVENTO: { value: EventoEstado | ''; label: string; badge: s
   { value: 'cancelado', label: 'Cancelado', badge: 'badge-red', icon: 'cancel' },
 ];
 
+export function labelEstadoEvento(estado: EventoEstado): string {
+  return ESTADOS_EVENTO.find((e) => e.value === estado)?.label ?? estado;
+}
+
 export const MESES_EVENTOS = [
   { value: '', label: 'Todos los meses' },
   { value: '2026-06', label: 'Junio 2026' },

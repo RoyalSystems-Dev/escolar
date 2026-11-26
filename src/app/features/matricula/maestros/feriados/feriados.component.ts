@@ -193,7 +193,7 @@ import { markTenantReloadReady, setupTenantReload } from '../../../../core/tenan
   }
 
   @if (toast()) {
-    <div class="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-xl text-white text-sm"
+    <div class="fixed bottom-6 right-6 z-[120] px-4 py-3 rounded-xl shadow-xl text-white text-sm"
       [ngClass]="toast()!.type === 'success' ? 'bg-green-600' : 'bg-red-600'">
       {{ toast()!.msg }}
     </div>
@@ -404,7 +404,11 @@ export class MaestrosFeriadosComponent implements OnInit {
         this.cerrarModal();
         this.cargar();
       },
-      error: (err) => this.mostrarToast(err.message, 'error'),
+      error: (err) => {
+        const msg = err?.message || 'No se pudo guardar el feriado.';
+        this.errorForm.set(msg);
+        this.mostrarToast(msg, 'error');
+      },
     });
   }
 

@@ -246,6 +246,7 @@ import {
           <span class="icon icon-sm">info</span> RN-006 · Justificación de faltas
         </p>
         <p>Las faltas justificadas no se computan como inasistencias injustificadas para alertas y reportes de riesgo.</p>
+        <p class="mt-1">Solo aparecen como pendientes las faltas <strong>ya ocurridas</strong> (hasta hoy), en <strong>días de clase</strong> y dentro del plazo de 5 días; no se admiten fechas futuras ni fines de semana.</p>
       </div>
     </div>
 

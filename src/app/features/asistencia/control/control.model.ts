@@ -1,5 +1,5 @@
 export type EstadoAsistenciaControl = 'P' | 'F' | 'T' | 'J';
-export type NivelAlertaControl = 'normal' | 'alerta' | 'critico';
+export type NivelAlertaControl = 'normal' | 'alerta' | 'critico' | 'sin_registro';
 
 export interface ControlReportDiaEscolar {
   fecha: string;
@@ -26,7 +26,7 @@ export interface ControlReportAlumno {
   presentes: number;
   totalRegistrado: number;
   totalDiasClase: number;
-  asistenciaPct: number;
+  asistenciaPct: number | null;
   ultimaFalta: string | null;
   nivelAlerta: NivelAlertaControl;
   calendario: Record<string, EstadoAsistenciaControl | null>;
@@ -47,6 +47,7 @@ export interface ControlReportResponse {
     conFaltas: number;
     totalFaltas: number;
     totalTardanzas: number;
+    sinRegistro: number;
     alerta: number;
     critico: number;
   };

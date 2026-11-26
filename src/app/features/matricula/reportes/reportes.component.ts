@@ -30,11 +30,7 @@ import { MatriculaReportesService, triggerFileDownload } from './reportes.servic
           <h3 class="text-lg font-semibold text-gray-900">Matrícula</h3>
           @if (context(); as ctx) {
             <p class="text-sm text-gray-500 mt-0.5">{{ ctx.alcance.label }}</p>
-            <p class="text-xs text-gray-400 mt-1">
-              Ruta: <span class="font-mono">/reportes/matricula</span>
-              · Menú: Reportería → Matrícula
-              · Año {{ ctx.anioEscolar }}
-            </p>
+            <p class="text-xs text-gray-400 mt-1">Año escolar {{ ctx.anioEscolar }}</p>
             @if (ctx.alcance.consolidado) {
               <p class="text-xs text-indigo-600 mt-1 font-medium">
                 Vista consolidada · {{ ctx.alcance.institucionesCount }} institución(es)

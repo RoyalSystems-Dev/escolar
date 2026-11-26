@@ -5,6 +5,13 @@ import { AuthService } from '../../../core/auth/services/auth.service';
 import { environment } from '@environments/environment';
 import { TENANT_INSTITUTION_STORAGE_KEY } from '../../../core/tenant/tenant.constants';
 
+function loginDemoEnEsteHost(): boolean {
+  if (environment.enableDemoLogin) return true;
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
+
 @Component({
   selector: 'app-login',
   standalone: true,
@@ -124,7 +131,8 @@ import { TENANT_INSTITUTION_STORAGE_KEY } from '../../../core/tenant/tenant.cons
   `
 })
 export class LoginComponent {
-  readonly enableDemoLogin = environment.enableDemoLogin;
+  /** Perfiles demo: activo en desarrollo y en localhost al usar `ng serve`. */
+  readonly enableDemoLogin = loginDemoEnEsteHost();
   readonly auth  = inject(AuthService);
   private readonly fb     = inject(FormBuilder);
   private readonly router = inject(Router);
